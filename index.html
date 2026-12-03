@@ -618,11 +618,21 @@
         </div>
     </div>
 
-    <!-- Modal: สร้างการ์ดรูปพระส่งลูกค้า (LINE / Facebook) -->
+    <!-- Modal: สร้างการ์ดรูปพระส่งลูกค้า (เลือกได้ทั้ง แบบ 1 รูป และ แบบรวมทุกมุมในใบเดียว) -->
     <div id="shareCardModal" class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-[110] flex items-center justify-center p-4 hidden" onclick="closeShareCardModal()">
         <div class="bg-white w-full max-w-sm rounded-[32px] p-5 relative shadow-2xl max-h-[94vh] overflow-y-auto" onclick="event.stopPropagation()">
             <button onclick="closeShareCardModal()" class="absolute top-4 right-4 z-10 text-slate-400 bg-slate-100 hover:bg-slate-200 p-2 rounded-full"><i class="ph-bold ph-x"></i></button>
             <h3 class="text-lg font-bold heading-font text-slate-800 mb-3 flex items-center gap-2"><i class="ph-fill ph-sparkle text-[#eab308] text-2xl"></i> การ์ดส่งลูกค้า (ซ่อนทุน)</h3>
+
+            <!-- ปุ่มสลับรูปแบบการ์ด (แสดงเมื่อพระมีมากกว่า 1 รูป) -->
+            <div id="scModeToggle" class="hidden grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl mb-3">
+                <button type="button" id="scModeBtn_SINGLE" onclick="setShareCardMode('SINGLE')" class="py-2 rounded-xl text-xs font-bold bg-white text-[#7a1019] shadow-sm transition-all flex items-center justify-center gap-1.5">
+                    <i class="ph-bold ph-image"></i> แบบทีละรูป
+                </button>
+                <button type="button" id="scModeBtn_COLLAGE" onclick="setShareCardMode('COLLAGE')" class="py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-700 transition-all flex items-center justify-center gap-1.5">
+                    <i class="ph-bold ph-squares-four"></i> รวมทุกมุม (<span id="scCollageCount">0</span> รูป)
+                </button>
+            </div>
 
             <!-- ตัวอย่างการ์ดพรีเมียม (แคปส่งได้ทันที หรือกดบันทึกเป็นรูป) -->
             <div id="shareCardPreview" class="rounded-[24px] overflow-hidden shadow-xl border-2 border-[#eab308]/60 bg-gradient-to-b from-[#5c0a0a] via-[#7a1019] to-[#3a0606] text-white p-4">
@@ -633,9 +643,8 @@
                     </div>
                     <span id="scCode" class="bg-yellow-400/20 text-yellow-300 border border-yellow-400/40 text-[11px] font-bold px-2.5 py-0.5 rounded-full"></span>
                 </div>
-                <div class="bg-black/40 rounded-2xl overflow-hidden border border-yellow-400/30 aspect-square flex items-center justify-center mb-3">
-                    <img id="scImage" src="" class="w-full h-full object-contain" alt="รูปพระ">
-                </div>
+                <!-- พื้นที่แสดงรูป (รองรับทั้ง 1 รูป และ คอลลาจ 2-5 รูป) -->
+                <div id="scImageArea" class="bg-black/40 rounded-2xl overflow-hidden border border-yellow-400/30 aspect-square mb-3 p-1.5"></div>
                 <div class="text-center space-y-1.5">
                     <span id="scCategory" class="inline-block text-[10px] font-bold text-yellow-200/90 bg-white/10 px-2.5 py-0.5 rounded-full"></span>
                     <h4 id="scName" class="heading-font font-bold text-lg text-white leading-snug"></h4>
@@ -647,7 +656,7 @@
                 </div>
             </div>
 
-            <!-- เลือกรูปมุมอื่นสำหรับใส่ในการ์ด -->
+            <!-- เลือกรูปมุมอื่นสำหรับโหมดทีละรูป -->
             <div id="scThumbPicker" class="hidden flex gap-2 mt-3 justify-center overflow-x-auto pb-1"></div>
 
             <!-- ปุ่มแชร์ / บันทึก / คัดลอกข้อความ -->
@@ -758,7 +767,7 @@
     let pendingAddFiles = [];
     let editExistingImages = [], editRemovedImages = [], pendingEditFiles = [];
     let currentViewerStockId = null, currentViewerImages = [], currentViewerIdx = 0;
-    let currentShareStock = null, currentShareImgIdx = 0;
+    let currentShareStock = null, currentShareImgIdx = 0, currentShareMode = 'SINGLE';
     let dashMode = 'MONTH', dashChartInstance = null;
 
     const MODAL_IDS = ['exportCsvModal', 'addModal', 'addStockModal', 'editStockModal', 'sellStockModal', 'buyBackModal', 'amuletLedgerModal', 'payInstallmentModal', 'imageViewerModal', 'shareCardModal', 'directoryModal', 'addDirModal', 'generalInfoModal'];
@@ -1577,7 +1586,6 @@
         $('viewerCode').innerText = s.code || 'N/A'; $('viewerCategory').innerText = s.category || 'ทั่วไป';
         $('viewerName').innerText = s.name || 'ไม่ระบุชื่อ'; $('viewerPrice').innerText = fmt(s.price) + ' ฿'; $('viewerCost').innerText = fmt(s.cost) + ' ฿';
 
-        // ซ่อนราคาทุนในโหมดโชว์ลูกค้า
         $('viewerCostBox').classList.toggle('hidden', hideCostMode);
         $('viewerPriceBox').classList.toggle('col-span-2', hideCostMode);
 
@@ -1636,7 +1644,7 @@
 
     function closeImageViewer() { $('imageViewerModal').classList.add('hidden'); currentViewerStockId = null; setTimeout(() => { $('viewerImageSrc').src = ''; }, 200); }
 
-    // ================= การ์ดส่งลูกค้า (Share Card) =================
+    // ================= การ์ดส่งลูกค้า (รองรับทั้งแบบทีละรูป และ แบบรวมทุกมุม 2-5 รูป) =================
     function openShareCardFromViewer() {
         const id = currentViewerStockId;
         const idx = currentViewerIdx;
@@ -1649,15 +1657,71 @@
         currentShareStock = s;
         const imgs = getStockImages(s);
         currentShareImgIdx = Math.min(Math.max(0, imgIdx), Math.max(0, imgs.length - 1));
+        currentShareMode = imgs.length > 1 ? 'COLLAGE' : 'SINGLE';
 
         $('scCode').innerText = s.code || 'N/A';
         $('scCategory').innerText = s.category || 'พระเครื่อง';
         $('scName').innerText = s.name || 'ไม่ระบุชื่อ';
         $('scPrice').innerText = `${fmt(s.price)} ฿`;
-        updateShareCardImage();
 
+        const hasMulti = imgs.length > 1;
+        $('scModeToggle').classList.toggle('hidden', !hasMulti);
+        $('scCollageCount').innerText = Math.min(imgs.length, 5);
+
+        renderShareCardView();
+        $('shareCardModal').classList.remove('hidden');
+    }
+
+    function setShareCardMode(mode) {
+        currentShareMode = mode;
+        renderShareCardView();
+    }
+
+    function pickShareCardImage(idx) {
+        currentShareImgIdx = idx;
+        renderShareCardView();
+    }
+
+    function renderShareCardView() {
+        if (!currentShareStock) return;
+        const imgs = getStockImages(currentShareStock).slice(0, 5);
+        const isCollage = currentShareMode === 'COLLAGE' && imgs.length > 1;
+
+        // อัปเดตสไตล์ปุ่มสลับโหมด
+        $('scModeBtn_SINGLE').className = !isCollage
+            ? 'py-2 rounded-xl text-xs font-bold bg-white text-[#7a1019] shadow-sm transition-all flex items-center justify-center gap-1.5'
+            : 'py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-700 transition-all flex items-center justify-center gap-1.5';
+        $('scModeBtn_COLLAGE').className = isCollage
+            ? 'py-2 rounded-xl text-xs font-bold bg-white text-[#7a1019] shadow-sm transition-all flex items-center justify-center gap-1.5'
+            : 'py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-700 transition-all flex items-center justify-center gap-1.5';
+
+        const area = $('scImageArea');
+        const cellHtml = (img) => `<div class="bg-black/50 rounded-xl overflow-hidden border border-yellow-400/25 flex items-center justify-center w-full h-full"><img src="${esc(img.url || img.thumbUrl)}" class="w-full h-full object-contain" alt="รูปพระ"></div>`;
+
+        if (!imgs.length) {
+            area.innerHTML = `<div class="w-full h-full flex items-center justify-center"><img src="https://placehold.co/600x600/2a0404/fde047?text=Baramee+Somdej+Toh" class="w-full h-full object-contain rounded-xl"></div>`;
+        } else if (!isCollage) {
+            const cur = imgs[currentShareImgIdx] || imgs[0];
+            area.innerHTML = `<div class="w-full h-full flex items-center justify-center"><img src="${esc(cur.url || cur.thumbUrl)}" class="w-full h-full object-contain rounded-xl" alt="รูปพระ"></div>`;
+        } else if (imgs.length === 2) {
+            area.innerHTML = `<div class="grid grid-cols-2 gap-1.5 w-full h-full">${imgs.map(cellHtml).join('')}</div>`;
+        } else if (imgs.length === 3) {
+            area.innerHTML = `<div class="flex flex-col gap-1.5 w-full h-full">
+                <div class="grid grid-cols-2 gap-1.5 flex-[3] min-h-0">${cellHtml(imgs[0])}${cellHtml(imgs[1])}</div>
+                <div class="flex-[2] min-h-0">${cellHtml(imgs[2])}</div>
+            </div>`;
+        } else if (imgs.length === 4) {
+            area.innerHTML = `<div class="grid grid-cols-2 grid-rows-2 gap-1.5 w-full h-full">${imgs.map(cellHtml).join('')}</div>`;
+        } else {
+            area.innerHTML = `<div class="flex flex-col gap-1.5 w-full h-full">
+                <div class="grid grid-cols-2 gap-1.5 flex-[3] min-h-0">${cellHtml(imgs[0])}${cellHtml(imgs[1])}</div>
+                <div class="grid grid-cols-3 gap-1.5 flex-[2] min-h-0">${cellHtml(imgs[2])}${cellHtml(imgs[3])}${cellHtml(imgs[4])}</div>
+            </div>`;
+        }
+
+        // แถบเลือกรูปย่อ (แสดงเฉพาะตอนอยู่โหมดทีละรูปและมีหลายรูป)
         const picker = $('scThumbPicker');
-        if (imgs.length > 1) {
+        if (!isCollage && imgs.length > 1) {
             picker.classList.remove('hidden');
             picker.innerHTML = imgs.map((img, i) => `
                 <img src="${esc(img.thumbUrl || img.url)}" onclick="pickShareCardImage(${i})" class="w-11 h-11 object-cover rounded-xl cursor-pointer border-2 transition-all ${i === currentShareImgIdx ? 'border-[#7a1019] ring-2 ring-amber-300' : 'border-slate-200 opacity-60'}">
@@ -1666,20 +1730,6 @@
             picker.classList.add('hidden');
             picker.innerHTML = '';
         }
-
-        $('shareCardModal').classList.remove('hidden');
-    }
-
-    function pickShareCardImage(idx) {
-        currentShareImgIdx = idx;
-        updateShareCardImage();
-        openShareCardModal(currentShareStock.id, idx);
-    }
-
-    function updateShareCardImage() {
-        const imgs = getStockImages(currentShareStock);
-        const src = imgs.length ? (imgs[currentShareImgIdx].url || imgs[currentShareImgIdx].thumbUrl) : 'https://placehold.co/600x600/2a0404/fde047?text=Baramee+Somdej+Toh';
-        $('scImage').src = src;
     }
 
     function closeShareCardModal() { $('shareCardModal').classList.add('hidden'); }
@@ -1696,6 +1746,30 @@
         }
     }
 
+    function loadCorsImage(url) {
+        return new Promise((resolve, reject) => {
+            const im = new Image();
+            im.crossOrigin = 'anonymous';
+            im.onload = () => resolve(im);
+            im.onerror = () => reject(new Error('CORS_BLOCKED'));
+            im.src = url + (url.includes('?') ? '&' : '?') + 't=' + Date.now();
+        });
+    }
+
+    function drawImageContained(ctx, img, x, y, w, h) {
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = 'rgba(234,179,8,0.35)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+
+        const pad = 6;
+        const availW = w - pad * 2, availH = h - pad * 2;
+        const scale = Math.min(availW / img.width, availH / img.height);
+        const dw = img.width * scale, dh = img.height * scale;
+        ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    }
+
     async function downloadShareCardPng() {
         if (!currentShareStock) return;
         const btn = $('btnDownloadCard');
@@ -1704,8 +1778,9 @@
         btn.innerHTML = '<i class="ph-bold ph-circle-notch animate-spin text-base"></i> กำลังสร้างรูป...';
         try {
             const s = currentShareStock;
-            const imgs = getStockImages(s);
-            const imgUrl = imgs.length ? (imgs[currentShareImgIdx].url || imgs[currentShareImgIdx].thumbUrl) : '';
+            const allImgs = getStockImages(s).slice(0, 5);
+            const isCollage = currentShareMode === 'COLLAGE' && allImgs.length > 1;
+            const targetImgs = isCollage ? allImgs : (allImgs.length ? [allImgs[currentShareImgIdx] || allImgs[0]] : []);
 
             const canvas = document.createElement('canvas');
             canvas.width = 800;
@@ -1736,21 +1811,28 @@
             ctx.font = 'bold 28px Sarabun, sans-serif';
             ctx.fillText(`รหัส: ${s.code || '-'}`, 748, 90);
 
-            // พื้นที่รูปพระ
-            ctx.fillStyle = 'rgba(0,0,0,0.45)';
+            // กรอบพื้นที่รูปพระ
+            ctx.fillStyle = 'rgba(0,0,0,0.35)';
             ctx.fillRect(52, 125, 696, 620);
 
-            if (imgUrl) {
-                const loadedImg = await new Promise((resolve, reject) => {
-                    const im = new Image();
-                    im.crossOrigin = 'anonymous';
-                    im.onload = () => resolve(im);
-                    im.onerror = () => reject(new Error('CORS_BLOCKED'));
-                    im.src = imgUrl + (imgUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
+            if (targetImgs.length > 0) {
+                const loaded = await Promise.all(targetImgs.map(i => loadCorsImage(i.url || i.thumbUrl)));
+                let boxes = [];
+                if (loaded.length === 1) {
+                    boxes = [[52, 125, 696, 620]];
+                } else if (loaded.length === 2) {
+                    boxes = [[52, 125, 344, 620], [404, 125, 344, 620]];
+                } else if (loaded.length === 3) {
+                    boxes = [[52, 125, 344, 360], [404, 125, 344, 360], [52, 493, 696, 252]];
+                } else if (loaded.length === 4) {
+                    boxes = [[52, 125, 344, 306], [404, 125, 344, 306], [52, 439, 344, 306], [404, 439, 344, 306]];
+                } else {
+                    boxes = [[52, 125, 344, 356], [404, 125, 344, 356], [52, 489, 226, 256], [286, 489, 226, 256], [520, 489, 228, 256]];
+                }
+                loaded.forEach((im, idx) => {
+                    const [bx, by, bw, bh] = boxes[idx];
+                    drawImageContained(ctx, im, bx, by, bw, bh);
                 });
-                const scale = Math.min(680 / loadedImg.width, 604 / loadedImg.height);
-                const w = loadedImg.width * scale, h = loadedImg.height * scale;
-                ctx.drawImage(loadedImg, 52 + (696 - w) / 2, 125 + (620 - h) / 2, w, h);
             }
 
             // หมวดหมู่และชื่อพระ
@@ -1779,13 +1861,13 @@
 
             const dataUrl = canvas.toDataURL('image/png');
             const link = document.createElement('a');
-            link.download = `Baramee_${s.code || 'amulet'}.png`;
+            link.download = `Baramee_${s.code || 'amulet'}${isCollage ? '_all' : ''}.png`;
             link.href = dataUrl;
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
         } catch (err) {
-            showCustomAlert('คำแนะนำการบันทึกรูป', 'เนื่องจากเบราว์เซอร์ติดสิทธิ์ความปลอดภัยรูปภาพ (CORS) ของเซิร์ฟเวอร์\n\nคุณสามารถ "แคปหน้าจอการ์ดด้านบน" เพื่อส่งเข้า LINE / Facebook ได้ทันทีเลยครับ ภาพคมชัดและซ่อนราคาทุนให้เรียบร้อยแล้ว!', 'info');
+            showCustomAlert('คำแนะนำการบันทึกรูป', 'เนื่องจากเซิร์ฟเวอร์รูปภาพยังไม่ได้เปิดสิทธิ์ CORS\n\nคุณสามารถ "แคปหน้าจอการ์ดด้านบน" ส่งเข้า LINE / Facebook ได้เลย หรือตั้งค่าปลดล็อค CORS ใน Firebase ครั้งเดียวตามคู่มือเพื่อให้ปุ่มนี้โหลดไฟล์ได้ทันทีครับ!', 'info');
         } finally {
             btn.disabled = false;
             btn.innerHTML = oldHtml;
