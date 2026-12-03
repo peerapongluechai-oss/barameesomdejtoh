@@ -19,6 +19,7 @@
         }
     </script>
     <script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
@@ -91,8 +92,15 @@
             ⚠️ แจ้งเตือนค่าบริการ: สิทธิ์ใช้งานจะครบกำหนดในอีก <span id="expireDaysText"></span> วัน (<span id="expireDateText"></span>) กรุณาชำระค่าบริการเพื่อใช้งานต่อเนื่องครับ
         </div>
 
+        <!-- แถบแจ้งสถานะโหมดโชว์ลูกค้า (ซ่อนทุน) -->
+        <div id="showcaseBanner" class="hidden sticky top-0 bg-emerald-600 text-white text-center py-2 px-4 text-xs font-bold shadow-md w-full z-[59] flex items-center justify-center gap-2">
+            <i class="ph-fill ph-eye-slash text-base"></i>
+            <span>โหมดโชว์ลูกค้าเปิดอยู่ (ซ่อนราคาทุนและยอดกำไรทั้งหมด)</span>
+            <button onclick="toggleHideCostMode()" class="ml-2 bg-white/20 hover:bg-white/30 px-2.5 py-0.5 rounded-full text-[11px] transition-colors">ปิดโหมดนี้</button>
+        </div>
+
         <div class="fixed top-6 right-4 z-50 flex gap-2" id="btnGroupRight">
-            <button onclick="window.location.reload(true)" class="bg-white/20 backdrop-blur-md border border-white/30 text-white/90 p-2.5 rounded-full hover:bg-white/30 transition-all shadow-lg"><i class="ph-bold ph-arrows-clockwise text-xl"></i></button>
+            <button onclick="window.location.reload(true)" class="bg-white/20 backdrop-blur-md border border-white/30 text-white/90 p-2.5 rounded-full hover:bg-white/30 transition-all shadow-lg" title="รีเฟรช"><i class="ph-bold ph-arrows-clockwise text-xl"></i></button>
         </div>
         <div class="fixed top-6 left-4 z-50 flex gap-2" id="btnGroupLeft">
             <button onclick="handleLogout()" class="bg-white/20 backdrop-blur-md border border-white/30 text-white/90 p-2.5 rounded-full hover:bg-white/30 transition-all shadow-lg" title="ออกจากระบบ"><i class="ph-bold ph-sign-out text-xl"></i></button>
@@ -112,13 +120,14 @@
             </div>
         </header>
 
+        <!-- หน้า 1: บัญชี (Ledger) -->
         <main id="ledgerWorkspace" class="max-w-3xl mx-auto px-4 md:px-8 -mt-24 relative z-10 space-y-4 transition-all duration-300">
             <div class="space-y-4">
                 <div class="bg-gradient-to-br from-[#8a131c] to-[#4a0808] p-6 md:p-8 rounded-[32px] shadow-xl text-white border border-[#eab308]/30 relative overflow-hidden">
                     <div class="absolute -right-6 -bottom-6 opacity-10 text-[180px] text-yellow-400"><i class="ph-fill ph-bank"></i></div>
                     <div class="flex justify-between items-start mb-4 relative z-10">
                         <p class="text-yellow-100/90 text-sm md:text-base font-medium flex items-center gap-2"><i class="ph-bold ph-chart-pie-slice text-yellow-400 text-lg"></i> ทรัพย์สินรวมสุทธิ</p>
-                        <span class="text-[10px] md:text-xs font-bold bg-yellow-400/20 text-yellow-300 px-3 py-1.5 rounded-full border border-yellow-400/30 backdrop-blur-sm shadow-sm"><i class="ph-fill ph-crown"></i> โหมดเจ้าของร้าน</span>
+                        <span id="ownerModeBadge" class="text-[10px] md:text-xs font-bold bg-yellow-400/20 text-yellow-300 px-3 py-1.5 rounded-full border border-yellow-400/30 backdrop-blur-sm shadow-sm"><i class="ph-fill ph-crown"></i> โหมดเจ้าของร้าน</span>
                     </div>
                     <h2 id="totalAssetValue" class="text-4xl md:text-5xl font-bold heading-font tracking-tight text-white mb-6 relative z-10 drop-shadow-md">0 ฿</h2>
                     <div class="grid grid-cols-2 gap-4 border-t border-white/20 pt-5 text-xs md:text-sm relative z-10">
@@ -161,18 +170,22 @@
             <div id="txContainer" class="space-y-3 min-h-[150px] pb-4"></div>
         </main>
 
-        <div id="stockWorkspace" class="hidden max-w-3xl mx-auto px-4 md:px-8 mt-6 pb-28 space-y-4 transition-all duration-300 relative z-10">
+        <!-- หน้า 2: ตู้พระ (Stock) -->
+        <div id="stockWorkspace" class="hidden max-w-3xl mx-auto px-4 md:px-8 -mt-24 pb-28 space-y-4 transition-all duration-300 relative z-10">
             <div class="bg-gradient-to-br from-[#a16207] to-[#713f12] text-white p-6 md:p-8 rounded-[32px] shadow-xl relative overflow-hidden flex flex-col justify-between items-start gap-4 border border-yellow-600/30">
                 <i class="ph-fill ph-grid-four absolute -right-6 -bottom-6 text-[160px] text-white/10"></i>
                 <div class="relative z-10 w-full">
                     <div class="flex justify-between items-start mb-3">
                         <h2 class="text-xl md:text-2xl font-bold heading-font flex items-center gap-2 text-yellow-200 drop-shadow-sm"><i class="ph-fill ph-grid-four"></i> ตู้พระ / สต็อกสินค้า</h2>
                         <div class="text-right">
-                            <p class="text-[10px] md:text-xs text-amber-200 font-medium mb-1">มูลค่ารวม (<span id="totalStockCount">0 องค์</span>)</p>
+                            <p class="text-[10px] md:text-xs text-amber-200 font-medium mb-1">มูลค่าเปิดเช่า (<span id="totalStockCount">0 องค์</span>)</p>
                             <p id="totalStockValue" class="text-2xl md:text-3xl font-bold text-white drop-shadow-md">0 ฿</p>
                         </div>
                     </div>
-                    <button onclick="openDirectoryModal()" class="bg-white/20 hover:bg-white/30 backdrop-blur-sm border border-white/30 px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 mt-2 shadow-sm"><i class="ph-bold ph-books text-base"></i> เปิดทำเนียบพิมพ์พระ</button>
+                    <div class="flex flex-wrap gap-2 mt-2">
+                        <button onclick="openDirectoryModal()" class="bg-white/20 hover:bg-white/30 backdrop-blur-sm border border-white/30 px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"><i class="ph-bold ph-books text-base"></i> ทำเนียบพิมพ์พระ</button>
+                        <button onclick="toggleHideCostMode()" id="btnStockShowcase" class="bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/30 px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"><i class="ph-bold ph-eye text-base"></i> โหมดโชว์ลูกค้า</button>
+                    </div>
                 </div>
             </div>
 
@@ -191,17 +204,143 @@
             <div id="stockContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-4 min-h-[300px]"></div>
         </div>
 
-        <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-lg border-t border-slate-200 shadow-[0_-10px_40px_rgba(0,0,0,0.08)] z-40">
-            <div class="max-w-sm mx-auto flex justify-between items-center h-20 px-8 relative">
-                <button id="navTab_ledger" onclick="switchTab('ledger')" class="flex flex-col items-center justify-center text-[#7a1019] w-20 transition-all group"><i class="ph-fill ph-book-bookmark text-3xl mb-1 group-hover:-translate-y-1 transition-transform drop-shadow-sm"></i><span class="text-[11px] font-bold tracking-wide">บัญชี</span></button>
-                <div class="relative -top-6 shrink-0 z-50">
-                    <button onclick="openContextAddModal()" class="w-[72px] h-[72px] bg-gradient-to-br from-[#eab308] to-[#a16207] text-white rounded-full flex items-center justify-center shadow-[0_10px_25px_rgba(234,179,8,0.4)] border-[6px] border-white hover:scale-105 active:scale-95 transition-all"><i class="ph-bold ph-plus text-3xl"></i></button>
+        <!-- หน้า 3: Dashboard สรุปรายเดือน / รายปี -->
+        <div id="dashboardWorkspace" class="hidden max-w-3xl mx-auto px-4 md:px-8 -mt-24 pb-28 space-y-5 transition-all duration-300 relative z-10">
+            <!-- Header Card + ตัวเลือกช่วงเวลา -->
+            <div class="bg-gradient-to-br from-slate-900 via-[#3b0a10] to-[#5c0a0a] text-white p-6 md:p-7 rounded-[32px] shadow-xl border border-[#eab308]/30 relative overflow-hidden">
+                <i class="ph-fill ph-chart-bar absolute -right-5 -bottom-5 text-[150px] text-yellow-400/10"></i>
+                <div class="relative z-10">
+                    <div class="flex flex-wrap justify-between items-center gap-3 mb-5">
+                        <div>
+                            <p class="text-[11px] font-bold text-yellow-300/80 uppercase tracking-wider mb-1"><i class="ph-fill ph-sparkle"></i> วิเคราะห์ภาพรวมร้าน</p>
+                            <h2 class="text-2xl font-bold heading-font text-white">สรุปรายเดือน / รายปี</h2>
+                        </div>
+                        <div class="flex bg-white/10 p-1 rounded-2xl border border-white/15 backdrop-blur-sm">
+                            <button onclick="setDashboardMode('MONTH')" id="dashBtnMonth" class="px-4 py-2 rounded-xl text-xs font-bold bg-[#eab308] text-slate-900 shadow transition-all">รายเดือน</button>
+                            <button onclick="setDashboardMode('YEAR')" id="dashBtnYear" class="px-4 py-2 rounded-xl text-xs font-bold text-white/75 hover:text-white transition-all">รายปี</button>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <div id="dashMonthPickerWrap" class="flex-1 bg-white/10 border border-white/20 rounded-2xl px-4 py-2.5 flex items-center gap-2">
+                            <i class="ph-bold ph-calendar text-yellow-400 text-lg"></i>
+                            <input type="month" id="dashMonthPicker" onchange="renderDashboard()" class="bg-transparent text-yellow-300 font-bold text-sm outline-none w-full" style="color-scheme: dark;">
+                        </div>
+                        <div id="dashYearPickerWrap" class="hidden flex-1 bg-white/10 border border-white/20 rounded-2xl px-4 py-2.5 flex items-center gap-2">
+                            <i class="ph-bold ph-calendar-blank text-yellow-400 text-lg"></i>
+                            <select id="dashYearPicker" onchange="renderDashboard()" class="bg-transparent text-yellow-300 font-bold text-sm outline-none w-full"></select>
+                        </div>
+                    </div>
                 </div>
-                <button id="navTab_stock" onclick="switchTab('stock')" class="flex flex-col items-center justify-center text-slate-400 hover:text-[#a16207] w-20 transition-all group"><i class="ph-fill ph-grid-four text-3xl mb-1 group-hover:-translate-y-1 transition-transform"></i><span class="text-[11px] font-bold tracking-wide">ตู้พระ</span></button>
+            </div>
+
+            <!-- การ์ดตัวเลขสรุปช่วงเวลา -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="bg-white p-4 rounded-3xl shadow-sm border border-slate-100">
+                    <div class="flex items-center gap-2 text-emerald-600 mb-1.5">
+                        <div class="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center"><i class="ph-bold ph-arrow-circle-down-left text-lg"></i></div>
+                        <span class="text-xs font-bold text-slate-500">ยอดขาย / รายรับ</span>
+                    </div>
+                    <p id="dashIncomeVal" class="text-xl md:text-2xl font-bold text-emerald-600">0 ฿</p>
+                    <p id="dashSellCount" class="text-[11px] text-slate-400 mt-1 font-medium">ปิดเช่า 0 รายการ</p>
+                </div>
+                <div class="bg-white p-4 rounded-3xl shadow-sm border border-slate-100">
+                    <div class="flex items-center gap-2 text-rose-600 mb-1.5">
+                        <div class="w-8 h-8 rounded-xl bg-rose-50 flex items-center justify-center"><i class="ph-bold ph-arrow-circle-up-right text-lg"></i></div>
+                        <span class="text-xs font-bold text-slate-500">รายจ่าย / เช่าเข้า</span>
+                    </div>
+                    <p id="dashExpenseVal" class="text-xl md:text-2xl font-bold text-rose-600">0 ฿</p>
+                    <p id="dashBuyCount" class="text-[11px] text-slate-400 mt-1 font-medium">เช่าเข้า 0 รายการ</p>
+                </div>
+                <div class="col-span-2 bg-gradient-to-r from-amber-50 to-yellow-50 p-5 rounded-3xl shadow-sm border border-amber-200/80 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-bold text-amber-800/80 mb-1 flex items-center gap-1.5"><i class="ph-fill ph-coins text-amber-600 text-base"></i> กำไรสุทธิ (<span id="dashPeriodLabel">เดือนนี้</span>)</p>
+                        <p id="dashProfitVal" class="text-2xl md:text-3xl font-bold text-amber-900">0 ฿</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-[10px] font-bold text-amber-700/70">กระแสเงินสดสุทธิ</p>
+                        <p id="dashNetCashflow" class="text-sm font-bold text-slate-700 mt-0.5">0 ฿</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- กราฟแสดงผล (Chart.js) -->
+            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold heading-font text-slate-800 text-base flex items-center gap-2"><i class="ph-fill ph-chart-line-up text-[#7a1019] text-xl"></i> <span id="dashChartTitle">กราฟยอดขายและกำไร</span></h3>
+                </div>
+                <div class="relative w-full h-64">
+                    <canvas id="dashChartCanvas"></canvas>
+                </div>
+            </div>
+
+            <!-- มูลค่าสต็อกที่จมอยู่ (Stock Capital) -->
+            <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 space-y-4">
+                <div class="flex justify-between items-center">
+                    <h3 class="font-bold heading-font text-slate-800 text-base flex items-center gap-2"><i class="ph-fill ph-vault text-[#a16207] text-xl"></i> มูลค่าสต็อกที่จมอยู่ในตู้ (ปัจจุบัน)</h3>
+                    <span id="dashUnsoldBadge" class="text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">0 องค์</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5 text-center">
+                    <div class="bg-rose-50 p-3 rounded-2xl border border-rose-100">
+                        <p class="text-[10px] font-bold text-rose-500 mb-1">ทุนจมในตู้</p>
+                        <p id="dashStockCostVal" class="font-bold text-rose-700 text-sm md:text-base">0 ฿</p>
+                    </div>
+                    <div class="bg-emerald-50 p-3 rounded-2xl border border-emerald-100">
+                        <p class="text-[10px] font-bold text-emerald-600 mb-1">มูลค่าเปิดเช่า</p>
+                        <p id="dashStockPriceVal" class="font-bold text-emerald-700 text-sm md:text-base">0 ฿</p>
+                    </div>
+                    <div class="bg-amber-50 p-3 rounded-2xl border border-amber-100">
+                        <p class="text-[10px] font-bold text-amber-700 mb-1">กำไรรอรับ</p>
+                        <p id="dashStockPotentialVal" class="font-bold text-amber-800 text-sm md:text-base">0 ฿</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5 text-xs pt-1">
+                    <div class="bg-slate-50 px-3.5 py-2.5 rounded-xl flex justify-between items-center border border-slate-100">
+                        <span class="text-slate-500 font-bold">พร้อมเช่า</span>
+                        <span id="dashAvailCount" class="font-bold text-emerald-600">0 องค์</span>
+                    </div>
+                    <div class="bg-slate-50 px-3.5 py-2.5 rounded-xl flex justify-between items-center border border-slate-100">
+                        <span class="text-slate-500 font-bold">ติดจอง/ผ่อน (ยอดค้าง)</span>
+                        <span id="dashResRemain" class="font-bold text-amber-600">0 ฿</span>
+                    </div>
+                </div>
+
+                <!-- สัดส่วนสต็อกตามหมวดหมู่ -->
+                <div class="pt-3 border-t border-slate-100">
+                    <p class="text-xs font-bold text-slate-500 mb-3">สัดส่วนพระในตู้ตามหมวดหมู่ (เรียงตามมูลค่าเปิดเช่า)</p>
+                    <div id="dashCategoryList" class="space-y-2.5"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- แถบนำทางด้านล่าง (สมมาตร 2 ซ้าย + ปุ่มบวกกลาง + 2 ขวา) -->
+        <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-lg border-t border-slate-200 shadow-[0_-10px_40px_rgba(0,0,0,0.08)] z-40">
+            <div class="max-w-md mx-auto flex justify-between items-center h-20 px-3 relative">
+                <button id="navTab_ledger" onclick="switchTab('ledger')" class="flex flex-col items-center justify-center text-[#7a1019] w-16 transition-all group">
+                    <i class="ph-fill ph-book-bookmark text-2xl mb-1 group-hover:-translate-y-0.5 transition-transform"></i>
+                    <span class="text-[10px] font-bold tracking-wide">บัญชี</span>
+                </button>
+                <button id="navTab_stock" onclick="switchTab('stock')" class="flex flex-col items-center justify-center text-slate-400 hover:text-[#a16207] w-16 transition-all group">
+                    <i class="ph-fill ph-grid-four text-2xl mb-1 group-hover:-translate-y-0.5 transition-transform"></i>
+                    <span class="text-[10px] font-bold tracking-wide">ตู้พระ</span>
+                </button>
+                <div class="relative -top-6 shrink-0 z-50">
+                    <button onclick="openContextAddModal()" class="w-[68px] h-[68px] bg-gradient-to-br from-[#eab308] to-[#a16207] text-white rounded-full flex items-center justify-center shadow-[0_10px_25px_rgba(234,179,8,0.4)] border-[6px] border-white hover:scale-105 active:scale-95 transition-all">
+                        <i class="ph-bold ph-plus text-3xl"></i>
+                    </button>
+                </div>
+                <button id="navTab_dashboard" onclick="switchTab('dashboard')" class="flex flex-col items-center justify-center text-slate-400 hover:text-[#7a1019] w-16 transition-all group">
+                    <i class="ph-fill ph-chart-bar text-2xl mb-1 group-hover:-translate-y-0.5 transition-transform"></i>
+                    <span class="text-[10px] font-bold tracking-wide">สรุปยอด</span>
+                </button>
+                <button id="navBtn_showcase" onclick="toggleHideCostMode()" class="flex flex-col items-center justify-center text-slate-400 hover:text-emerald-600 w-16 transition-all group">
+                    <i id="navShowcaseIcon" class="ph-fill ph-eye text-2xl mb-1 group-hover:-translate-y-0.5 transition-transform"></i>
+                    <span id="navShowcaseText" class="text-[10px] font-bold tracking-wide">ซ่อนทุน</span>
+                </button>
             </div>
         </nav>
     </div>
 
+    <!-- Modal: Export CSV -->
     <div id="exportCsvModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[90] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-sm rounded-[32px] p-6 md:p-8 relative border-t-8 border-emerald-500 shadow-2xl">
             <button onclick="closeExportModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 bg-slate-100 hover:bg-slate-200 p-2 rounded-full transition-colors"><i class="ph-bold ph-x"></i></button>
@@ -217,6 +356,7 @@
         </div>
     </div>
 
+    <!-- Modal: เพิ่มรายการบัญชี -->
     <div id="addModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[80] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-sm rounded-[32px] shadow-2xl p-6 md:p-8 relative max-h-[90vh] overflow-y-auto">
             <button onclick="closeAddModal()" class="absolute top-4 right-4 text-slate-400 bg-slate-100 p-2 rounded-full"><i class="ph-bold ph-x"></i></button>
@@ -254,14 +394,31 @@
         </div>
     </div>
 
+    <!-- Modal: เพิ่มพระเข้าตู้ (รองรับสูงสุด 5 รูป) -->
     <div id="addStockModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[80] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-sm rounded-[32px] shadow-2xl p-6 md:p-8 relative max-h-[90vh] overflow-y-auto">
             <button onclick="closeAddStockModal()" class="absolute top-4 right-4 text-slate-400 bg-slate-100 p-2 rounded-full"><i class="ph-bold ph-x"></i></button>
             <h3 class="text-xl font-bold heading-font text-slate-800 mb-6 flex items-center gap-2"><i class="ph-fill ph-package text-[#a16207] text-3xl"></i> เพิ่มพระเข้าตู้</h3>
             <form id="stockForm" onsubmit="handleManualStockSubmit(event)" class="space-y-4 text-sm">
-                <div><label class="block font-bold text-slate-600 mb-1.5">อัปโหลดรูป (รองรับไฟล์จากมือถือ)</label><input type="file" id="stockImage" accept="image/*" class="w-full border border-slate-200 rounded-xl px-4 py-2 bg-slate-50 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-amber-100 file:text-amber-700 hover:file:bg-amber-200 transition-all"></div>
+                <div>
+                    <div class="flex justify-between items-center mb-1.5">
+                        <label class="block font-bold text-slate-600">รูปภาพพระ (สูงสุด 5 รูป)</label>
+                        <span id="addImgCountBadge" class="text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">0 / 5 รูป</span>
+                    </div>
+                    <input type="file" id="stockImage" accept="image/*" multiple onchange="handleAddImageSelect(event)" class="w-full border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-amber-100 file:text-amber-700 hover:file:bg-amber-200 transition-all">
+                    <p class="text-[10px] text-slate-400 mt-1">เลือกได้หลายรูป (หน้า / หลัง / ขอบข้าง / ใบเซอร์) รูปแรกจะเป็นรูปหน้าปก</p>
+                    <div id="addImgPreviewGrid" class="grid grid-cols-5 gap-2 mt-2 hidden"></div>
+                </div>
                 <div class="grid grid-cols-2 gap-4">
-                    <div><label class="block font-bold text-slate-600 mb-1.5">รหัสพระ</label><input type="text" id="stockCode" required maxlength="40" class="w-full border border-slate-200 rounded-xl px-4 py-3 uppercase focus:border-[#a16207] outline-none"></div>
+                    <div>
+                        <div class="flex justify-between items-center mb-1.5">
+                            <label class="block font-bold text-slate-600">รหัสพระ</label>
+                            <button type="button" onclick="fillAutoStockCode()" class="text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 px-2 py-0.5 rounded-md border border-amber-200 transition-colors flex items-center gap-1" title="สร้างรหัสอัตโนมัติใหม่">
+                                <i class="ph-bold ph-magic-wand"></i> อัตโนมัติ
+                            </button>
+                        </div>
+                        <input type="text" id="stockCode" required maxlength="40" placeholder="รันอัตโนมัติ..." class="w-full border border-slate-200 rounded-xl px-4 py-3 uppercase font-bold text-amber-800 bg-amber-50/40 focus:bg-white focus:border-[#a16207] outline-none">
+                    </div>
                     <div><label class="block font-bold text-slate-600 mb-1.5">หมวดหมู่</label><input type="text" id="stockCategory" required maxlength="80" class="w-full border border-slate-200 rounded-xl px-4 py-3 focus:border-[#a16207] outline-none"></div>
                 </div>
                 <div><label class="block font-bold text-slate-600 mb-1.5">ชื่อพระเครื่อง</label><input type="text" id="stockName" required maxlength="200" class="w-full border border-slate-200 rounded-xl px-4 py-3 focus:border-[#a16207] outline-none"></div>
@@ -278,13 +435,21 @@
         </div>
     </div>
 
+    <!-- Modal: แก้ไขข้อมูลพระ (จัดการหลายรูปได้สูงสุด 5 รูป) -->
     <div id="editStockModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[80] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-sm rounded-[32px] shadow-2xl p-6 md:p-8 relative max-h-[90vh] overflow-y-auto">
             <button onclick="closeEditStockModal()" class="absolute top-4 right-4 text-slate-400 bg-slate-100 p-2 rounded-full"><i class="ph-bold ph-x"></i></button>
             <h3 class="text-xl font-bold heading-font text-slate-800 mb-6 flex items-center gap-2"><i class="ph-fill ph-pencil-simple text-[#a16207] text-3xl"></i> แก้ไขข้อมูลพระ</h3>
             <form id="editStockForm" onsubmit="handleEditStockSubmit(event)" class="space-y-4 text-sm">
                 <input type="hidden" id="editStockId">
-                <div><label class="block font-bold text-slate-600 mb-1.5">เปลี่ยนรูปภาพ (เว้นว่างถ้าไม่เปลี่ยน)</label><input type="file" id="editStockImage" accept="image/*" class="w-full border border-slate-200 rounded-xl px-4 py-2 bg-slate-50 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-amber-100 file:text-amber-700 hover:file:bg-amber-200 transition-all"></div>
+                <div>
+                    <div class="flex justify-between items-center mb-1.5">
+                        <label class="block font-bold text-slate-600">จัดการรูปภาพ (สูงสุด 5 รูป)</label>
+                        <span id="editImgCountBadge" class="text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">0 / 5 รูป</span>
+                    </div>
+                    <input type="file" id="editStockImage" accept="image/*" multiple onchange="handleEditImageSelect(event)" class="w-full border border-slate-200 rounded-xl px-3 py-2 bg-slate-50 file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-amber-100 file:text-amber-700 hover:file:bg-amber-200 transition-all">
+                    <div id="editImgPreviewGrid" class="grid grid-cols-5 gap-2 mt-2 hidden"></div>
+                </div>
                 <div class="grid grid-cols-2 gap-4">
                     <div><label class="block font-bold text-slate-600 mb-1.5">รหัสพระ</label><input type="text" id="editStockCode" disabled class="w-full border border-slate-200 rounded-xl px-4 py-3 bg-slate-100 font-bold text-slate-500"></div>
                     <div><label class="block font-bold text-slate-600 mb-1.5">หมวดหมู่</label><input type="text" id="editStockCategory" required maxlength="80" class="w-full border border-slate-200 rounded-xl px-4 py-3 focus:border-[#a16207] outline-none"></div>
@@ -307,6 +472,7 @@
         </div>
     </div>
 
+    <!-- Modal: ปล่อยเช่า -->
     <div id="sellStockModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[80] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-sm rounded-[32px] shadow-2xl p-6 md:p-8 relative max-h-[95vh] overflow-y-auto border-t-8 border-emerald-500">
             <button onclick="closeSellStockModal()" class="absolute top-4 right-4 text-slate-400 bg-slate-100 p-2 rounded-full"><i class="ph-bold ph-x"></i></button>
@@ -335,6 +501,7 @@
         </div>
     </div>
 
+    <!-- Modal: รับเช่าคืน -->
     <div id="buyBackModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[80] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-sm rounded-[32px] p-6 md:p-8 relative border-t-8 border-blue-500 shadow-2xl">
             <button onclick="closeBuyBackModal()" class="absolute top-4 right-4 text-slate-400 bg-slate-100 p-2 rounded-full"><i class="ph-bold ph-x"></i></button>
@@ -364,6 +531,7 @@
         </div>
     </div>
 
+    <!-- Modal: แฟ้มประวัติ/ค่างวด -->
     <div id="amuletLedgerModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[75] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-sm rounded-[32px] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             <div class="bg-slate-900 p-6 relative shrink-0 border-b-4 border-[#eab308]">
@@ -382,6 +550,7 @@
         </div>
     </div>
 
+    <!-- Modal: รับค่างวด -->
     <div id="payInstallmentModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[80] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-sm rounded-[32px] p-6 md:p-8 relative border-t-8 border-emerald-500 shadow-2xl">
             <button onclick="closePayInstallmentModal()" class="absolute top-4 right-4 text-slate-400 bg-slate-100 p-2 rounded-full"><i class="ph-bold ph-x"></i></button>
@@ -401,39 +570,100 @@
         </div>
     </div>
 
+    <!-- Modal: ดูรายละเอียดพระ & แกลเลอรีหลายมุม -->
     <div id="imageViewerModal" class="fixed inset-0 bg-slate-900/95 backdrop-blur-md z-[100] flex items-center justify-center p-4 hidden" onclick="closeImageViewer()">
-        <div class="relative max-w-sm w-full bg-slate-800 rounded-[32px] overflow-hidden shadow-2xl flex flex-col border border-slate-700" onclick="event.stopPropagation()">
-            <button onclick="closeImageViewer()" class="absolute top-4 right-4 z-10 bg-slate-700/80 backdrop-blur hover:bg-slate-600 text-white p-2.5 rounded-full transition-all shadow-lg"><i class="ph-bold ph-x text-xl"></i></button>
-            <div class="w-full bg-black flex items-center justify-center p-6 min-h-[300px]">
-                <img id="viewerImageSrc" src="" class="max-w-full max-h-[45vh] object-contain rounded-2xl shadow-2xl" alt="ภาพขยาย">
+        <div class="relative max-w-sm w-full bg-slate-800 rounded-[32px] overflow-hidden shadow-2xl flex flex-col border border-slate-700 max-h-[92vh]" onclick="event.stopPropagation()">
+            <button onclick="closeImageViewer()" class="absolute top-4 right-4 z-20 bg-slate-700/80 backdrop-blur hover:bg-slate-600 text-white p-2.5 rounded-full transition-all shadow-lg"><i class="ph-bold ph-x text-xl"></i></button>
+            <div class="w-full bg-black flex flex-col items-center justify-center p-4 relative shrink-0">
+                <div class="relative w-full flex items-center justify-center min-h-[250px]">
+                    <button id="viewerPrevBtn" onclick="stepViewerImage(-1)" class="hidden absolute left-1 z-10 bg-black/50 hover:bg-black/80 text-white p-2 rounded-full backdrop-blur-sm transition-all"><i class="ph-bold ph-caret-left text-xl"></i></button>
+                    <img id="viewerImageSrc" src="" class="max-w-full max-h-[40vh] object-contain rounded-2xl shadow-2xl" alt="ภาพขยาย">
+                    <button id="viewerNextBtn" onclick="stepViewerImage(1)" class="hidden absolute right-1 z-10 bg-black/50 hover:bg-black/80 text-white p-2 rounded-full backdrop-blur-sm transition-all"><i class="ph-bold ph-caret-right text-xl"></i></button>
+                    <span id="viewerCounterBadge" class="hidden absolute bottom-2 right-2 bg-black/70 text-white text-[10px] font-bold px-2.5 py-1 rounded-full backdrop-blur-sm">1 / 1</span>
+                </div>
+                <div id="viewerThumbStrip" class="hidden flex gap-2 mt-3 overflow-x-auto max-w-full pb-1 hide-scrollbar"></div>
             </div>
-            <div class="w-full bg-white p-6 flex flex-col overflow-y-auto max-h-[45vh]">
-                <div class="mb-3 flex items-center gap-2"><span id="viewerCode" class="bg-amber-100 text-amber-800 border border-amber-200 font-bold px-3 py-1 rounded-full text-xs"></span><span id="viewerCategory" class="text-slate-500 text-xs font-medium bg-slate-100 border border-slate-200 px-3 py-1 rounded-full"></span></div>
-                <h3 id="viewerName" class="text-xl font-bold heading-font text-slate-800 mb-4"></h3>
-                <div id="viewerRemarkContainer" class="mb-4 hidden bg-amber-50/80 p-4 rounded-2xl border border-amber-200/60 shadow-sm">
-                    <p class="text-xs font-bold text-amber-700 mb-1.5 flex items-center gap-1.5"><i class="ph-bold ph-file-text text-base"></i> บันทึกหมายเหตุ</p>
+            <div class="w-full bg-white p-5 flex flex-col overflow-y-auto">
+                <div class="mb-2.5 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span id="viewerCode" class="bg-amber-100 text-amber-800 border border-amber-200 font-bold px-3 py-1 rounded-full text-xs"></span>
+                        <span id="viewerCategory" class="text-slate-500 text-xs font-medium bg-slate-100 border border-slate-200 px-3 py-1 rounded-full"></span>
+                    </div>
+                    <button onclick="openShareCardFromViewer()" class="bg-[#7a1019] hover:bg-[#5c0a0a] text-yellow-300 text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1 shadow-sm transition-all">
+                        <i class="ph-bold ph-share-network"></i> การ์ดส่งลูกค้า
+                    </button>
+                </div>
+                <h3 id="viewerName" class="text-xl font-bold heading-font text-slate-800 mb-3"></h3>
+                <div id="viewerRemarkContainer" class="mb-4 hidden bg-amber-50/80 p-3.5 rounded-2xl border border-amber-200/60 shadow-sm">
+                    <p class="text-xs font-bold text-amber-700 mb-1 flex items-center gap-1.5"><i class="ph-bold ph-file-text text-base"></i> บันทึกหมายเหตุ</p>
                     <p id="viewerRemarkText" class="text-sm text-slate-700 whitespace-pre-wrap font-medium leading-relaxed"></p>
                 </div>
-                <div id="viewerTradingHistoryContainer" class="mb-4 hidden pb-5 border-b border-slate-100">
-                    <p class="text-xs font-bold text-slate-400 mb-3 flex items-center gap-1.5"><i class="ph-bold ph-arrows-left-right text-base"></i> ประวัติการเปลี่ยนมือ</p>
-                    <div id="viewerTradingHistoryList" class="space-y-2.5 max-h-40 overflow-y-auto pr-2 hide-scrollbar"></div>
+                <div id="viewerTradingHistoryContainer" class="mb-4 hidden pb-4 border-b border-slate-100">
+                    <p class="text-xs font-bold text-slate-400 mb-2.5 flex items-center gap-1.5"><i class="ph-bold ph-arrows-left-right text-base"></i> ประวัติการเปลี่ยนมือ</p>
+                    <div id="viewerTradingHistoryList" class="space-y-2 max-h-36 overflow-y-auto pr-1 hide-scrollbar"></div>
                 </div>
-                <div id="viewerCurrentStatus" class="mb-4 hidden pb-5 border-b border-slate-100">
+                <div id="viewerCurrentStatus" class="mb-4 hidden pb-4 border-b border-slate-100">
                     <p class="text-[11px] font-bold text-amber-500 mb-1.5 uppercase tracking-wide"><i class="ph-fill ph-clock"></i> สถานะปัจจุบัน: ติดจอง/มัดจำ</p>
                     <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
                         <p class="text-sm font-bold text-slate-700 flex items-center gap-2"><i class="ph-fill ph-user text-slate-400 text-lg"></i> <span id="viewerCurrentCustomer">-</span></p>
                         <p class="text-sm font-bold text-slate-700 flex items-center gap-2 mt-1"><i class="ph-fill ph-phone text-slate-400 text-lg"></i> <span id="viewerCurrentPhone">-</span></p>
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-3 mt-2">
-                    <div class="bg-emerald-50 p-4 rounded-2xl border border-emerald-100"><p class="text-xs font-bold text-emerald-600/70 mb-1">ราคาเปิดเช่า</p><p id="viewerPrice" class="text-xl font-bold text-emerald-600"></p></div>
-                    <div class="bg-rose-50 p-4 rounded-2xl border border-rose-100"><p class="text-xs font-bold text-rose-600/70 mb-1">ราคาทุน</p><p id="viewerCost" class="text-xl font-bold text-rose-600"></p></div>
+                <div class="grid grid-cols-2 gap-3 mt-1">
+                    <div id="viewerPriceBox" class="bg-emerald-50 p-4 rounded-2xl border border-emerald-100"><p class="text-xs font-bold text-emerald-600/70 mb-1">ราคาเปิดเช่า</p><p id="viewerPrice" class="text-xl font-bold text-emerald-600"></p></div>
+                    <div id="viewerCostBox" class="bg-rose-50 p-4 rounded-2xl border border-rose-100"><p class="text-xs font-bold text-rose-600/70 mb-1">ราคาทุน</p><p id="viewerCost" class="text-xl font-bold text-rose-600"></p></div>
                 </div>
-                <div id="viewerPriceHistoryContainer" class="hidden mt-5 pt-5 border-t border-slate-100"><p class="text-xs font-bold text-slate-400 mb-3 flex items-center gap-1.5"><i class="ph-bold ph-clock-counter-clockwise"></i> ประวัติการปรับราคา</p><div id="viewerPriceHistoryList" class="space-y-2.5 max-h-32 overflow-y-auto text-sm pr-2"></div></div>
+                <div id="viewerPriceHistoryContainer" class="hidden mt-4 pt-4 border-t border-slate-100"><p class="text-xs font-bold text-slate-400 mb-2.5 flex items-center gap-1.5"><i class="ph-bold ph-clock-counter-clockwise"></i> ประวัติการปรับราคา</p><div id="viewerPriceHistoryList" class="space-y-2 max-h-28 overflow-y-auto text-sm pr-1"></div></div>
             </div>
         </div>
     </div>
 
+    <!-- Modal: สร้างการ์ดรูปพระส่งลูกค้า (LINE / Facebook) -->
+    <div id="shareCardModal" class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-[110] flex items-center justify-center p-4 hidden" onclick="closeShareCardModal()">
+        <div class="bg-white w-full max-w-sm rounded-[32px] p-5 relative shadow-2xl max-h-[94vh] overflow-y-auto" onclick="event.stopPropagation()">
+            <button onclick="closeShareCardModal()" class="absolute top-4 right-4 z-10 text-slate-400 bg-slate-100 hover:bg-slate-200 p-2 rounded-full"><i class="ph-bold ph-x"></i></button>
+            <h3 class="text-lg font-bold heading-font text-slate-800 mb-3 flex items-center gap-2"><i class="ph-fill ph-sparkle text-[#eab308] text-2xl"></i> การ์ดส่งลูกค้า (ซ่อนทุน)</h3>
+
+            <!-- ตัวอย่างการ์ดพรีเมียม (แคปส่งได้ทันที หรือกดบันทึกเป็นรูป) -->
+            <div id="shareCardPreview" class="rounded-[24px] overflow-hidden shadow-xl border-2 border-[#eab308]/60 bg-gradient-to-b from-[#5c0a0a] via-[#7a1019] to-[#3a0606] text-white p-4">
+                <div class="flex justify-between items-center mb-3">
+                    <div class="flex items-center gap-1.5">
+                        <i class="ph-fill ph-crown text-yellow-400 text-lg"></i>
+                        <span class="heading-font font-bold text-base text-transparent bg-clip-text bg-gradient-to-r from-yellow-200 to-yellow-500">ร้าน บารมีสมเด็จโต</span>
+                    </div>
+                    <span id="scCode" class="bg-yellow-400/20 text-yellow-300 border border-yellow-400/40 text-[11px] font-bold px-2.5 py-0.5 rounded-full"></span>
+                </div>
+                <div class="bg-black/40 rounded-2xl overflow-hidden border border-yellow-400/30 aspect-square flex items-center justify-center mb-3">
+                    <img id="scImage" src="" class="w-full h-full object-contain" alt="รูปพระ">
+                </div>
+                <div class="text-center space-y-1.5">
+                    <span id="scCategory" class="inline-block text-[10px] font-bold text-yellow-200/90 bg-white/10 px-2.5 py-0.5 rounded-full"></span>
+                    <h4 id="scName" class="heading-font font-bold text-lg text-white leading-snug"></h4>
+                    <div class="bg-gradient-to-r from-[#eab308] to-[#ca8a04] text-slate-950 rounded-xl py-2 px-4 inline-block mt-1 shadow-md">
+                        <span class="text-[10px] font-bold block leading-none opacity-80">ราคาเปิดเช่า</span>
+                        <span id="scPrice" class="text-xl font-extrabold heading-font"></span>
+                    </div>
+                    <p class="text-[10px] text-yellow-100/70 pt-1">สนใจเช่าบูชา ทักแชทสอบถามเพิ่มเติมได้เลยครับ</p>
+                </div>
+            </div>
+
+            <!-- เลือกรูปมุมอื่นสำหรับใส่ในการ์ด -->
+            <div id="scThumbPicker" class="hidden flex gap-2 mt-3 justify-center overflow-x-auto pb-1"></div>
+
+            <!-- ปุ่มแชร์ / บันทึก / คัดลอกข้อความ -->
+            <div class="grid grid-cols-2 gap-2.5 mt-4">
+                <button onclick="downloadShareCardPng()" id="btnDownloadCard" class="bg-gradient-to-r from-[#7a1019] to-[#9b1b25] text-white font-bold py-3.5 rounded-2xl text-xs shadow-lg flex items-center justify-center gap-1.5 hover:opacity-95 transition-all">
+                    <i class="ph-bold ph-download-simple text-base"></i> บันทึกรูปการ์ด
+                </button>
+                <button onclick="copyShareCaption()" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3.5 rounded-2xl text-xs shadow-lg flex items-center justify-center gap-1.5 transition-all">
+                    <i class="ph-bold ph-copy text-base"></i> คัดลอกข้อความ
+                </button>
+            </div>
+            <p class="text-[10px] text-center text-slate-400 mt-2.5">สามารถกด "บันทึกรูปการ์ด" หรือแคปหน้าจอการ์ดด้านบนส่งเข้า LINE / Facebook ได้เลย</p>
+        </div>
+    </div>
+
+    <!-- Modal: ทำเนียบพระ -->
     <div id="directoryModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[90] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-sm rounded-[32px] p-6 md:p-8 relative overflow-hidden flex flex-col max-h-[85vh] shadow-2xl">
             <button onclick="closeDirectoryModal()" class="absolute top-4 right-4 text-slate-400 bg-slate-100 hover:bg-slate-200 p-2 rounded-full transition-colors"><i class="ph-bold ph-x"></i></button>
@@ -449,6 +679,7 @@
         </div>
     </div>
 
+    <!-- Modal: เพิ่มพิมพ์ในทำเนียบ -->
     <div id="addDirModal" class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-[100] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-sm rounded-[32px] p-6 md:p-8 relative shadow-2xl border-t-8 border-slate-900">
             <h3 class="text-xl font-bold heading-font text-slate-800 mb-6 flex items-center gap-2"><i class="ph-fill ph-book-bookmark text-slate-900 text-3xl"></i> เพิ่มพิมพ์พระ</h3>
@@ -466,6 +697,7 @@
         </div>
     </div>
 
+    <!-- Modal: แจ้งเตือนทั่วไป -->
     <div id="generalInfoModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4 hidden">
         <div class="bg-white w-full max-w-xs rounded-[32px] p-8 relative text-center shadow-2xl border border-white"><div id="infoIconBox"></div><h3 id="infoTitle" class="text-xl font-bold heading-font text-slate-800 mb-2"></h3><p id="infoDesc" class="text-sm text-slate-500 mb-8 leading-relaxed whitespace-pre-line"></p><button onclick="document.getElementById('generalInfoModal').classList.add('hidden')" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-4 rounded-2xl transition-all shadow-lg text-base">ตกลง</button></div>
     </div>
@@ -495,8 +727,9 @@
     const serverTs = () => firebase.firestore.FieldValue.serverTimestamp();
     function getColRef(name) { return db.collection(name); }
 
-    const WARN_BEFORE_DAYS = 7; // แจ้งเตือนล่วงหน้า 7 วัน (1 สัปดาห์)
+    const WARN_BEFORE_DAYS = 7;
     const MAX_AMOUNT = 100000000;
+    const MAX_IMAGES_PER_AMULET = 5;
 
     function $(id) { return document.getElementById(id); }
     function esc(str) { return String(str ?? '').replace(/[&<>"'`]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c])); }
@@ -520,7 +753,15 @@
     let dbListeners = [], dataStarted = false, seedAttempted = false;
     let license = null, licenseUnsub = null, licenseTimer = null, serverDenied = false;
 
-    const MODAL_IDS = ['exportCsvModal', 'addModal', 'addStockModal', 'editStockModal', 'sellStockModal', 'buyBackModal', 'amuletLedgerModal', 'payInstallmentModal', 'imageViewerModal', 'directoryModal', 'addDirModal', 'generalInfoModal'];
+    // ตัวแปรสำหรับฟีเจอร์ใหม่
+    let hideCostMode = false;
+    let pendingAddFiles = [];
+    let editExistingImages = [], editRemovedImages = [], pendingEditFiles = [];
+    let currentViewerStockId = null, currentViewerImages = [], currentViewerIdx = 0;
+    let currentShareStock = null, currentShareImgIdx = 0;
+    let dashMode = 'MONTH', dashChartInstance = null;
+
+    const MODAL_IDS = ['exportCsvModal', 'addModal', 'addStockModal', 'editStockModal', 'sellStockModal', 'buyBackModal', 'amuletLedgerModal', 'payInstallmentModal', 'imageViewerModal', 'shareCardModal', 'directoryModal', 'addDirModal', 'generalInfoModal'];
     function closeAllModals() { MODAL_IDS.forEach(id => $(id).classList.add('hidden')); }
     
     function showOnly(screenId) { 
@@ -531,6 +772,28 @@
                 else el.classList.add('hidden');
             }
         }); 
+    }
+
+    // Helper ดึงรายการรูปทั้งหมดของพระ (รองรับทั้งข้อมูลเก่า 1 รูป และข้อมูลใหม่หลายรูป)
+    function getStockImages(s) {
+        if (!s) return [];
+        if (Array.isArray(s.images) && s.images.length > 0) {
+            return s.images.filter(img => img && (img.url || img.thumbUrl)).map(img => ({
+                url: img.url || img.thumbUrl || '',
+                thumbUrl: img.thumbUrl || img.url || '',
+                path: img.path || '',
+                thumbPath: img.thumbPath || ''
+            }));
+        }
+        if (s.imageUrl || s.thumbUrl) {
+            return [{
+                url: s.imageUrl || s.thumbUrl || '',
+                thumbUrl: s.thumbUrl || s.imageUrl || '',
+                path: s.imagePath || '',
+                thumbPath: s.thumbPath || ''
+            }];
+        }
+        return [];
     }
 
     // ตรวจสอบสถานะล็อกอิน + ตรวจสอบวันหมดอายุแบบ Real-time จาก Firestore (config/license)
@@ -564,7 +827,6 @@
             license = null;
             lockApp('denied');
         });
-        // ตรวจสอบเวลาซ้ำทุก 1 นาที เผื่อเปิดแอปค้างข้ามวันครบกำหนด
         licenseTimer = setInterval(evaluateLicense, 60 * 1000);
     });
 
@@ -572,28 +834,23 @@
 
     function evaluateLicense() {
         if (!license) return;
-        if (license.active === false) {
-            lockApp('suspended');
-            return;
-        }
-        if (!license.expiresAt) {
-            lockApp('no_license');
-            return;
-        }
-        const exp = typeof license.expiresAt.toDate === 'function'
-            ? license.expiresAt.toDate()
-            : new Date(license.expiresAt);
-        if (isNaN(exp.getTime())) {
-            lockApp('no_license');
-            return;
-        }
+        if (license.active === false) { lockApp('suspended'); return; }
+        if (!license.expiresAt) { lockApp('no_license'); return; }
+        const exp = typeof license.expiresAt.toDate === 'function' ? license.expiresAt.toDate() : new Date(license.expiresAt);
+        if (isNaN(exp.getTime())) { lockApp('no_license'); return; }
         const msLeft = exp.getTime() - Date.now();
-        if (msLeft <= 0) {
-            lockApp('expired', exp);
-        } else {
-            serverDenied = false;
-            unlockApp(exp, msLeft);
-        }
+        if (msLeft <= 0) { lockApp('expired', exp); }
+        else { serverDenied = false; unlockApp(exp, msLeft); }
+    }
+
+    function updateTopButtonsOffset() {
+        const expVisible = !$('expirationBanner').classList.contains('hidden');
+        const showVisible = !$('showcaseBanner').classList.contains('hidden');
+        const offsetClass = (expVisible || showVisible) ? 'top-14' : 'top-6';
+        ['btnGroupRight', 'btnGroupLeft'].forEach(id => {
+            $(id).classList.remove('top-6', 'top-14');
+            $(id).classList.add(offsetClass);
+        });
     }
 
     function unlockApp(exp, msLeft) {
@@ -603,15 +860,12 @@
             $('expirationBanner').classList.toggle('hidden', !showBanner);
             $('expireDaysText').innerText = daysLeft;
             $('expireDateText').innerText = 'ครบกำหนด ' + thaiDate(exp);
-            
-            ['btnGroupRight', 'btnGroupLeft'].forEach(id => {
-                $(id).classList.toggle('top-14', showBanner);
-                $(id).classList.toggle('top-6', !showBanner);
-            });
+            updateTopButtonsOffset();
             
             if ($('mainApp').classList.contains('hidden')) {
                 showOnly('mainApp'); 
-                $('appDatePicker').value = selectedDate; 
+                $('appDatePicker').value = selectedDate;
+                initDashboardPickers();
                 switchTab(currentActiveTab);
             }
             if (!dataStarted) startData();
@@ -645,7 +899,6 @@
         const btn = $('btnLogin');
         btn.disabled = true;
         btn.innerText = 'กำลังเข้าสู่ระบบ...';
-
         try {
             const email = $('loginEmail').value.trim();
             const password = $('loginPassword').value;
@@ -653,11 +906,8 @@
         } catch (err) {
             console.error("Login Failed:", err);
             let msg = 'อีเมลหรือรหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง';
-            if (err.code === 'auth/too-many-requests') {
-                msg = 'ลองเข้าสู่ระบบผิดหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่ครับ';
-            } else if (err.code === 'auth/network-request-failed') {
-                msg = 'ไม่สามารถเชื่อมต่ออินเทอร์เน็ตได้ กรุณาตรวจสอบสัญญาณเน็ตครับ';
-            }
+            if (err.code === 'auth/too-many-requests') msg = 'ลองเข้าสู่ระบบผิดหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่ครับ';
+            else if (err.code === 'auth/network-request-failed') msg = 'ไม่สามารถเชื่อมต่ออินเทอร์เน็ตได้ กรุณาตรวจสอบสัญญาณเน็ตครับ';
             showCustomAlert('เข้าสู่ระบบไม่สำเร็จ', msg, 'error');
         } finally {
             btn.disabled = false;
@@ -672,24 +922,29 @@
             serverDenied = true; 
             if (license && license.expiresAt) {
                 const exp = typeof license.expiresAt.toDate === 'function' ? license.expiresAt.toDate() : new Date(license.expiresAt);
-                if (exp.getTime() <= Date.now()) {
-                    lockApp('expired', exp);
-                    return;
-                }
+                if (exp.getTime() <= Date.now()) { lockApp('expired', exp); return; }
             }
-            showCustomAlert(
-                'ติดสิทธิ์ความปลอดภัย Firebase', 
-                'ระบบหยุดการดึงข้อมูลเนื่องจากสิทธิ์การใช้งานหมดอายุ หรือ UID ไม่ตรงกับ Security Rules ของ Firebase ครับ', 
-                'error'
-            );
+            showCustomAlert('ติดสิทธิ์ความปลอดภัย Firebase', 'ระบบหยุดการดึงข้อมูลเนื่องจากสิทธิ์การใช้งานหมดอายุ หรือ UID ไม่ตรงกับ Security Rules ของ Firebase ครับ', 'error');
         } 
     }
 
     function startData() {
         if (dataStarted) return; dataStarted = true;
-        dbListeners.push(getColRef('transactions').onSnapshot(snap => { allTransactions = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })); if (currentActiveTab === 'ledger') renderAll(); }, handleDbError));
-        dbListeners.push(getColRef('amulet_stock').onSnapshot(snap => { allStock = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })); if (currentActiveTab === 'stock') renderStock(); }, handleDbError));
-        dbListeners.push(getColRef('amulet_directory').onSnapshot(snap => { allDirectory = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })); if (!$('directoryModal').classList.contains('hidden')) renderDirectory($('directorySearch').value); if (snap.empty && !snap.metadata.fromCache && !seedAttempted) { seedAttempted = true; seedDirectory(); } }, handleDbError));
+        dbListeners.push(getColRef('transactions').onSnapshot(snap => {
+            allTransactions = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            if (currentActiveTab === 'ledger') renderAll();
+            else if (currentActiveTab === 'dashboard') renderDashboard();
+        }, handleDbError));
+        dbListeners.push(getColRef('amulet_stock').onSnapshot(snap => {
+            allStock = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            if (currentActiveTab === 'stock') renderStock();
+            else if (currentActiveTab === 'dashboard') renderDashboard();
+        }, handleDbError));
+        dbListeners.push(getColRef('amulet_directory').onSnapshot(snap => {
+            allDirectory = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            if (!$('directoryModal').classList.contains('hidden')) renderDirectory($('directorySearch').value);
+            if (snap.empty && !snap.metadata.fromCache && !seedAttempted) { seedAttempted = true; seedDirectory(); }
+        }, handleDbError));
     }
 
     function stopData() { dbListeners.forEach(unsub => { try { unsub(); } catch (_) {} }); dbListeners = []; dataStarted = false; }
@@ -717,16 +972,65 @@
 
     function switchTab(tabId) {
         currentActiveTab = tabId;
-        ['ledger', 'stock'].forEach(id => $(`${id}Workspace`).classList.toggle('hidden', id !== tabId));
-        ['ledger', 'stock'].forEach(id => { const el = $(`navTab_${id}`); el.classList.remove('text-[#7a1019]', 'text-[#a16207]'); el.classList.add('text-slate-400'); });
-        const activeEl = $(`navTab_${tabId}`); activeEl.classList.remove('text-slate-400');
+        ['ledger', 'stock', 'dashboard'].forEach(id => $(`${id}Workspace`).classList.toggle('hidden', id !== tabId));
+        ['ledger', 'stock', 'dashboard'].forEach(id => {
+            const el = $(`navTab_${id}`);
+            el.classList.remove('text-[#7a1019]', 'text-[#a16207]');
+            el.classList.add('text-slate-400');
+        });
+        const activeEl = $(`navTab_${tabId}`);
+        activeEl.classList.remove('text-slate-400');
         if (tabId === 'ledger') { activeEl.classList.add('text-[#7a1019]'); renderAll(); }
-        else { activeEl.classList.add('text-[#a16207]'); renderStock(); }
+        else if (tabId === 'stock') { activeEl.classList.add('text-[#a16207]'); renderStock(); }
+        else { activeEl.classList.add('text-[#7a1019]'); renderDashboard(); }
         window.scrollTo(0, 0);
     }
 
-    function openContextAddModal() { if (currentActiveTab === 'ledger') openAddModal(); else openAddStockModal(); }
+    function openContextAddModal() { if (currentActiveTab === 'stock') openAddStockModal(); else openAddModal(); }
 
+    // ================= โหมดโชว์ลูกค้า (ซ่อนราคาทุนและกำไร) =================
+    function toggleHideCostMode() {
+        hideCostMode = !hideCostMode;
+        $('showcaseBanner').classList.toggle('hidden', !hideCostMode);
+        updateTopButtonsOffset();
+
+        const navBtn = $('navBtn_showcase');
+        const navIcon = $('navShowcaseIcon');
+        const navText = $('navShowcaseText');
+        const stkBtn = $('btnStockShowcase');
+
+        if (hideCostMode) {
+            navBtn.classList.remove('text-slate-400');
+            navBtn.classList.add('text-emerald-600');
+            navIcon.className = 'ph-fill ph-eye-slash text-2xl mb-1';
+            navText.innerText = 'ปิดทุนอยู่';
+            if (stkBtn) {
+                stkBtn.className = 'bg-emerald-500 text-white border border-emerald-300 px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm';
+                stkBtn.innerHTML = '<i class="ph-bold ph-eye-slash text-base"></i> ซ่อนทุนอยู่ (กดเพื่อเปิด)';
+            }
+            $('ownerModeBadge').innerHTML = '<i class="ph-fill ph-eye-slash"></i> โหมดโชว์ลูกค้า';
+        } else {
+            navBtn.classList.remove('text-emerald-600');
+            navBtn.classList.add('text-slate-400');
+            navIcon.className = 'ph-fill ph-eye text-2xl mb-1';
+            navText.innerText = 'ซ่อนทุน';
+            if (stkBtn) {
+                stkBtn.className = 'bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/30 px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm';
+                stkBtn.innerHTML = '<i class="ph-bold ph-eye text-base"></i> โหมดโชว์ลูกค้า';
+            }
+            $('ownerModeBadge').innerHTML = '<i class="ph-fill ph-crown"></i> โหมดเจ้าของร้าน';
+        }
+
+        if (currentActiveTab === 'ledger') renderAll();
+        else if (currentActiveTab === 'stock') renderStock();
+        else if (currentActiveTab === 'dashboard') renderDashboard();
+
+        if (!$('imageViewerModal').classList.contains('hidden') && currentViewerStockId) {
+            openImageViewer(currentViewerStockId, currentViewerIdx);
+        }
+    }
+
+    // ================= หน้าบัญชี (Ledger) =================
     function renderAll() {
         let tC = 0, tT = 0, dI = 0, dE = 0, dP = 0;
         const active = allTransactions.filter(tx => !tx.voided);
@@ -736,12 +1040,12 @@
             if (tx.date === selectedDate) { if (inc) dI += amt; else dE += amt; dP += txProfit(tx); }
         });
 
-        $('totalAssetValue').innerText = fmt(tC + tT) + ' ฿';
-        $('totalTransferValue').innerText = fmt(tT) + ' ฿';
-        $('totalCashValue').innerText = fmt(tC) + ' ฿';
-        $('profitText').innerText = (dP >= 0 ? '+' : '') + fmt(dP) + ' ฿';
-        $('dailyIncomeText').innerText = fmt(dI) + ' ฿';
-        $('dailyExpenseText').innerText = fmt(dE) + ' ฿';
+        $('totalAssetValue').innerText = hideCostMode ? '•••••• ฿' : (fmt(tC + tT) + ' ฿');
+        $('totalTransferValue').innerText = hideCostMode ? '•••• ฿' : (fmt(tT) + ' ฿');
+        $('totalCashValue').innerText = hideCostMode ? '•••• ฿' : (fmt(tC) + ' ฿');
+        $('profitText').innerText = hideCostMode ? '•••• ฿' : ((dP >= 0 ? '+' : '') + fmt(dP) + ' ฿');
+        $('dailyIncomeText').innerText = hideCostMode ? '•••• ฿' : (fmt(dI) + ' ฿');
+        $('dailyExpenseText').innerText = hideCostMode ? '•••• ฿' : (fmt(dE) + ' ฿');
 
         const sq = (searchQuery || '').toLowerCase();
         const list = active.filter(tx => tx.date === selectedDate && (String(tx.description || '').toLowerCase().includes(sq) || String(CAT_NAMES[tx.category] || tx.category || '').toLowerCase().includes(sq)))
@@ -755,11 +1059,12 @@
         }
         cont.innerHTML = list.map(tx => {
             const inc = isIncome(tx.category);
-            const costBadge = (tx.category === 'SELL' && Number(tx.cost) > 0) ? `<span class="text-rose-600 bg-rose-50 px-2 py-1 rounded-lg border border-rose-100 font-bold flex items-center gap-1"><i class="ph-bold ph-trend-down"></i> ทุน ${fmt(tx.cost)}</span>` : '';
+            const costBadge = (!hideCostMode && tx.category === 'SELL' && Number(tx.cost) > 0) ? `<span class="text-rose-600 bg-rose-50 px-2 py-1 rounded-lg border border-rose-100 font-bold flex items-center gap-1"><i class="ph-bold ph-trend-down"></i> ทุน ${fmt(tx.cost)}</span>` : '';
+            const amtDisplay = hideCostMode ? '••••' : `${inc ? '+' : '-'}${fmt(tx.amount)}`;
             return `<div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between gap-3 transition-all hover:shadow-md ${inc ? 'border-l-4 border-l-emerald-500' : 'border-l-4 border-l-rose-500'}">
                 <div class="min-w-0"><h4 class="font-bold text-slate-800 text-sm md:text-base mb-1.5 break-words">${esc(tx.description)}</h4>
                 <div class="flex flex-wrap items-center gap-2 text-[10px]"><span class="bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg font-bold border border-slate-200 shadow-sm">${esc(CAT_NAMES[tx.category] || tx.category)}</span><span class="text-slate-500 font-bold flex items-center gap-1">${tx.wallet === 'CASH' ? '<i class="ph-fill ph-coins"></i> เงินสด' : '<i class="ph-fill ph-credit-card"></i> โอน'}</span>${costBadge}<span class="text-slate-400 font-medium">${esc(tx.time || '')}</span></div></div>
-                <div class="text-right shrink-0 flex flex-col justify-between h-full"><p class="font-bold text-base md:text-lg tracking-tight ${inc ? 'text-emerald-600' : 'text-slate-800'}">${inc ? '+' : '-'}${fmt(tx.amount)}</p>
+                <div class="text-right shrink-0 flex flex-col justify-between h-full"><p class="font-bold text-base md:text-lg tracking-tight ${inc ? 'text-emerald-600' : 'text-slate-800'}">${amtDisplay}</p>
                 <button onclick="voidTransaction('${tx.id}')" title="ยกเลิกรายการ" class="text-slate-300 hover:text-rose-500 mt-2 transition-colors self-end"><i class="ph-bold ph-trash text-lg"></i></button></div>
             </div>`;
         }).join('');
@@ -784,12 +1089,30 @@
     function openAddModal() { $('addModal').classList.remove('hidden'); }
     function closeAddModal() { $('addModal').classList.add('hidden'); $('txForm').reset(); selectWallet('TRANSFER'); }
 
-    function nextStockCode(category) {
-        const prefix = String(category || 'GEN').substring(0, 4).toUpperCase();
+    // ฟังก์ชันสร้างรหัสพระอัตโนมัติแบบต่อเนื่อง (B028 -> B029)
+    function nextAutoStockCode(prefix = 'B') {
+        const p = String(prefix || 'B').trim().toUpperCase();
+        const regex = new RegExp(`^${p}-?(\\d+)$`);
         let max = 0;
-        allStock.forEach(s => { const c = String(s.code || ''); if (c.startsWith(prefix + '-')) { const n = parseInt(c.slice(prefix.length + 1), 10); if (!isNaN(n) && n > max) max = n; } });
-        return `${prefix}-${String(max + 1).padStart(3, '0')}`;
+        allStock.forEach(s => {
+            const c = String(s.code || '').trim().toUpperCase();
+            const m = c.match(regex);
+            if (m) {
+                const n = parseInt(m[1], 10);
+                if (!isNaN(n) && n > max) max = n;
+            }
+        });
+        let nextNum = max + 1;
+        let candidate = `${p}${String(nextNum).padStart(3, '0')}`;
+        while (allStock.some(s => String(s.code || '').trim().toUpperCase() === candidate)) {
+            nextNum++;
+            candidate = `${p}${String(nextNum).padStart(3, '0')}`;
+        }
+        return candidate;
     }
+
+    function fillAutoStockCode() { $('stockCode').value = nextAutoStockCode('B'); }
+    function nextStockCode() { return nextAutoStockCode('B'); }
 
     async function handleFormSubmit(e) {
         e.preventDefault();
@@ -806,7 +1129,7 @@
                 const dirItem = allDirectory.find(d => d.name === desc);
                 const stockCategory = dirItem ? dirItem.category : 'ทั่วไป';
                 const stockRef = getColRef('amulet_stock').doc();
-                batch.set(stockRef, { code: nextStockCode(stockCategory), name: desc.slice(0, 300), category: stockCategory, cost: amount, price: Math.round(amount * 1.5), status: 'AVAILABLE', imageUrl: '', thumbUrl: '', imagePath: '', thumbPath: '', date: selectedDate, timestamp: serverTs(), tradingHistory: [] });
+                batch.set(stockRef, { code: nextStockCode(), name: desc.slice(0, 300), category: stockCategory, cost: amount, price: Math.round(amount * 1.5), status: 'AVAILABLE', imageUrl: '', thumbUrl: '', imagePath: '', thumbPath: '', images: [], date: selectedDate, timestamp: serverTs(), tradingHistory: [] });
                 txData.stockId = stockRef.id;
             }
             batch.set(getColRef('transactions').doc(), buildTx(txData));
@@ -840,6 +1163,7 @@
         document.body.appendChild(link); link.click(); document.body.removeChild(link); closeExportModal();
     }
 
+    // ================= หน้าตู้พระ (Stock) =================
     function setStockTab(tab) {
         currentStockTab = tab;
         ['ALL', 'AVAILABLE', 'RESERVED', 'SOLD'].forEach(t => {
@@ -866,29 +1190,47 @@
         cont.innerHTML = filtered.map(s => {
             const id = s.id, stat = s.status || 'AVAILABLE';
             const costNum = Number(s.cost || 0), priceNum = Number(s.price || 0), agreedNum = Number(s.agreedPrice || s.price || 0), paidNum = Number(s.paidAmount || 0), remainNum = agreedNum - paidNum, sellAmountNum = Number(s.sellAmount || 0);
-            const imgSrc = s.thumbUrl || s.imageUrl;
-            const imgHtml = imgSrc ? `<img src="${esc(imgSrc)}" loading="lazy" onclick="openImageViewer('${id}')" class="w-full h-44 object-cover rounded-xl mb-3 border border-slate-100 cursor-pointer hover:opacity-85 shadow-sm transition-opacity">` : `<div onclick="openImageViewer('${id}')" class="w-full h-44 bg-slate-100 rounded-xl mb-3 flex items-center justify-center text-slate-300 cursor-pointer hover:bg-slate-200 transition-colors"><i class="ph-fill ph-image text-5xl"></i></div>`;
+            const imgs = getStockImages(s);
+            const imgSrc = imgs.length ? (imgs[0].thumbUrl || imgs[0].url) : '';
+            const multiBadge = imgs.length > 1 ? `<div class="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 backdrop-blur-sm"><i class="ph-fill ph-images"></i> ${imgs.length} รูป</div>` : '';
+            const imgHtml = imgSrc
+                ? `<div class="relative mb-3" onclick="openImageViewer('${id}')"><img src="${esc(imgSrc)}" loading="lazy" class="w-full h-44 object-cover rounded-xl border border-slate-100 cursor-pointer hover:opacity-90 shadow-sm transition-opacity">${multiBadge}</div>`
+                : `<div onclick="openImageViewer('${id}')" class="w-full h-44 bg-slate-100 rounded-xl mb-3 flex items-center justify-center text-slate-300 cursor-pointer hover:bg-slate-200 transition-colors"><i class="ph-fill ph-image text-5xl"></i></div>`;
             
             let statusBadge = '';
-            if (stat === 'AVAILABLE') statusBadge = `<div class="absolute top-4 right-4 bg-emerald-500 text-white text-[10px] font-bold px-2.5 py-1 rounded shadow-md">พร้อมเช่า</div>`;
-            else if (stat === 'RESERVED') statusBadge = `<div class="absolute top-4 right-4 bg-amber-500 text-white text-[10px] font-bold px-2.5 py-1 rounded shadow-md">ติดจอง/ผ่อน</div>`;
-            else statusBadge = `<div class="absolute top-4 right-4 bg-slate-600 text-white text-[10px] font-bold px-2.5 py-1 rounded shadow-md">ปิดแล้ว</div>`;
+            if (stat === 'AVAILABLE') statusBadge = `<div class="absolute top-4 right-4 z-10 bg-emerald-500 text-white text-[10px] font-bold px-2.5 py-1 rounded shadow-md">พร้อมเช่า</div>`;
+            else if (stat === 'RESERVED') statusBadge = `<div class="absolute top-4 right-4 z-10 bg-amber-500 text-white text-[10px] font-bold px-2.5 py-1 rounded shadow-md">ติดจอง/ผ่อน</div>`;
+            else statusBadge = `<div class="absolute top-4 right-4 z-10 bg-slate-600 text-white text-[10px] font-bold px-2.5 py-1 rounded shadow-md">ปิดแล้ว</div>`;
 
             let priceSection = '';
-            if (stat === 'SOLD') priceSection = `<div class="bg-slate-50 p-3 rounded-xl col-span-2 text-left border border-slate-100"><p class="text-[11px] text-slate-600 mb-1.5 truncate font-bold"><i class="ph-fill ph-user text-slate-400"></i> ${esc(s.customerName || 'ไม่ระบุ')} • <i class="ph-fill ph-phone text-slate-400"></i> ${esc(s.customerPhone || '-')}</p><div class="flex justify-between items-center border-t border-slate-200/80 pt-2 mt-1.5"><p class="text-slate-400 text-[10px]">ปิดขาย ${esc(s.soldDate || '-')}</p><p class="font-bold text-slate-800 text-base">จบที่ ${fmt(sellAmountNum)} ฿</p></div></div>`;
-            else if (stat === 'RESERVED') priceSection = `<div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100"><p class="text-slate-400 mb-0.5">ราคาตกลง</p><p class="font-bold text-slate-700 text-sm">${fmt(agreedNum)} ฿</p></div><div class="bg-rose-50 p-2.5 rounded-xl border border-rose-100"><p class="text-rose-400 mb-0.5 font-bold">ยอดเหลือ</p><p class="font-bold text-rose-600 text-sm">${fmt(remainNum)} ฿</p></div>`;
-            else priceSection = `<div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100"><p class="text-slate-400 mb-0.5">เปิดเช่า</p><p class="font-bold text-emerald-600 text-sm">${fmt(priceNum)} ฿</p></div><div class="bg-rose-50 p-2.5 rounded-xl border border-rose-100"><p class="text-rose-400 mb-0.5">ราคาทุน</p><p class="font-bold text-rose-600 text-sm">${fmt(costNum)} ฿</p></div>`;
+            if (stat === 'SOLD') {
+                priceSection = `<div class="bg-slate-50 p-3 rounded-xl col-span-2 text-left border border-slate-100"><p class="text-[11px] text-slate-600 mb-1.5 truncate font-bold"><i class="ph-fill ph-user text-slate-400"></i> ${esc(s.customerName || 'ไม่ระบุ')} • <i class="ph-fill ph-phone text-slate-400"></i> ${esc(s.customerPhone || '-')}</p><div class="flex justify-between items-center border-t border-slate-200/80 pt-2 mt-1.5"><p class="text-slate-400 text-[10px]">ปิดขาย ${esc(s.soldDate || '-')}</p><p class="font-bold text-slate-800 text-base">จบที่ ${fmt(sellAmountNum)} ฿</p></div></div>`;
+            } else if (stat === 'RESERVED') {
+                priceSection = `<div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100"><p class="text-slate-400 mb-0.5">ราคาตกลง</p><p class="font-bold text-slate-700 text-sm">${fmt(agreedNum)} ฿</p></div><div class="bg-rose-50 p-2.5 rounded-xl border border-rose-100"><p class="text-rose-400 mb-0.5 font-bold">ยอดเหลือ</p><p class="font-bold text-rose-600 text-sm">${fmt(remainNum)} ฿</p></div>`;
+            } else if (hideCostMode) {
+                priceSection = `<div class="bg-emerald-50 p-3 rounded-xl col-span-2 border border-emerald-100 flex justify-between items-center"><p class="text-emerald-700 font-bold text-xs">ราคาเปิดเช่า</p><p class="font-bold text-emerald-700 text-lg">${fmt(priceNum)} ฿</p></div>`;
+            } else {
+                priceSection = `<div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100"><p class="text-slate-400 mb-0.5">เปิดเช่า</p><p class="font-bold text-emerald-600 text-sm">${fmt(priceNum)} ฿</p></div><div class="bg-rose-50 p-2.5 rounded-xl border border-rose-100"><p class="text-rose-400 mb-0.5">ราคาทุน</p><p class="font-bold text-rose-600 text-sm">${fmt(costNum)} ฿</p></div>`;
+            }
 
             let actionBtn = '';
-            if (stat === 'AVAILABLE') actionBtn = `<button onclick="openSellStockModal('${id}')" class="w-full mt-3.5 bg-emerald-50 hover:bg-emerald-500 text-emerald-700 hover:text-white border border-emerald-200 font-bold py-3 rounded-xl text-sm transition-all shadow-sm flex items-center justify-center gap-1.5"><i class="ph-bold ph-handshake text-lg"></i> ปล่อยเช่า / รับมัดจำ</button>`;
-            else if (stat === 'RESERVED') actionBtn = `<button onclick="openAmuletLedgerModal('${id}')" class="w-full mt-3.5 bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 font-bold py-3 rounded-xl text-sm transition-all shadow-sm flex items-center justify-center gap-1.5"><i class="ph-bold ph-folder-open text-lg"></i> แฟ้มประวัติ / รับค่างวด</button>`;
-            else actionBtn = `<div class="flex gap-2 mt-3.5 pt-3.5 border-t border-slate-100"><button onclick="openImageViewer('${id}')" class="flex-1 bg-slate-50 hover:bg-slate-200 text-slate-600 border border-slate-200 font-bold py-2.5 rounded-xl text-xs transition-all flex items-center justify-center gap-1"><i class="ph-bold ph-magnifying-glass"></i> ดูข้อมูล</button><button onclick="openBuyBackModal('${id}')" class="flex-1 bg-blue-50 hover:bg-blue-500 text-blue-700 hover:text-white border border-blue-200 font-bold py-2.5 rounded-xl text-xs transition-all flex items-center justify-center gap-1"><i class="ph-bold ph-arrows-left-right"></i> รับเช่าคืน</button></div>`;
+            if (stat === 'AVAILABLE') {
+                actionBtn = `<div class="flex gap-2 mt-3.5">
+                    <button onclick="openSellStockModal('${id}')" class="flex-1 bg-emerald-50 hover:bg-emerald-500 text-emerald-700 hover:text-white border border-emerald-200 font-bold py-2.5 rounded-xl text-xs transition-all shadow-sm flex items-center justify-center gap-1"><i class="ph-bold ph-handshake text-base"></i> ปล่อยเช่า</button>
+                    <button onclick="openShareCardModal('${id}')" class="shrink-0 bg-amber-50 hover:bg-[#7a1019] text-[#7a1019] hover:text-yellow-300 border border-amber-200 font-bold px-3 py-2.5 rounded-xl text-xs transition-all shadow-sm flex items-center justify-center gap-1" title="สร้างการ์ดส่งลูกค้า"><i class="ph-bold ph-share-network text-base"></i> แชร์การ์ด</button>
+                </div>`;
+            } else if (stat === 'RESERVED') {
+                actionBtn = `<button onclick="openAmuletLedgerModal('${id}')" class="w-full mt-3.5 bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 font-bold py-3 rounded-xl text-sm transition-all shadow-sm flex items-center justify-center gap-1.5"><i class="ph-bold ph-folder-open text-lg"></i> แฟ้มประวัติ / รับค่างวด</button>`;
+            } else {
+                actionBtn = `<div class="flex gap-2 mt-3.5 pt-3.5 border-t border-slate-100"><button onclick="openImageViewer('${id}')" class="flex-1 bg-slate-50 hover:bg-slate-200 text-slate-600 border border-slate-200 font-bold py-2.5 rounded-xl text-xs transition-all flex items-center justify-center gap-1"><i class="ph-bold ph-magnifying-glass"></i> ดูข้อมูล</button><button onclick="openBuyBackModal('${id}')" class="flex-1 bg-blue-50 hover:bg-blue-500 text-blue-700 hover:text-white border border-blue-200 font-bold py-2.5 rounded-xl text-xs transition-all flex items-center justify-center gap-1"><i class="ph-bold ph-arrows-left-right"></i> รับเช่าคืน</button></div>`;
+            }
 
-            const editRow = stat !== 'SOLD' ? `<div class="flex gap-2 mt-3.5 pt-3.5 border-t border-slate-100"><button onclick="openEditStockModal('${id}')" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2.5 rounded-xl text-xs transition-colors flex justify-center items-center gap-1"><i class="ph-bold ph-pencil-simple"></i> แก้ไข</button><button onclick="deleteStock('${id}')" class="flex-1 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold py-2.5 rounded-xl text-xs transition-colors flex justify-center items-center gap-1"><i class="ph-bold ph-trash"></i> ลบ</button></div>` : '';
-            return `<div class="bg-white rounded-3xl p-5 shadow-md border ${stat === 'SOLD' ? 'border-slate-200 opacity-80' : 'border-amber-200/50 hover:shadow-lg'} relative flex flex-col">${statusBadge}${imgHtml}<div class="flex items-center gap-2 mb-2.5"><span class="bg-amber-100 text-[#a16207] font-bold px-2.5 py-0.5 rounded text-[10px]">${esc(s.code || 'ไม่มีรหัส')}</span><span class="text-[11px] text-slate-500 bg-slate-100 px-2 rounded-md">${esc(s.category || 'ทั่วไป')}</span></div><h4 class="font-bold text-slate-800 mb-4 text-base line-clamp-2">${esc(s.name || 'ไม่มีชื่อ')}</h4><div class="mt-auto grid grid-cols-2 gap-2.5 text-xs">${priceSection}</div>${actionBtn}${editRow}</div>`;
+            const editRow = (stat !== 'SOLD' && !hideCostMode) ? `<div class="flex gap-2 mt-3 pt-3 border-t border-slate-100"><button onclick="openEditStockModal('${id}')" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2 rounded-xl text-xs transition-colors flex justify-center items-center gap-1"><i class="ph-bold ph-pencil-simple"></i> แก้ไข</button><button onclick="deleteStock('${id}')" class="flex-1 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold py-2 rounded-xl text-xs transition-colors flex justify-center items-center gap-1"><i class="ph-bold ph-trash"></i> ลบ</button></div>` : '';
+            return `<div class="bg-white rounded-3xl p-5 shadow-md border ${stat === 'SOLD' ? 'border-slate-200 opacity-80' : 'border-amber-200/50 hover:shadow-lg'} relative flex flex-col">${statusBadge}${imgHtml}<div class="flex items-center gap-2 mb-2"><span class="bg-amber-100 text-[#a16207] font-bold px-2.5 py-0.5 rounded text-[10px]">${esc(s.code || 'ไม่มีรหัส')}</span><span class="text-[11px] text-slate-500 bg-slate-100 px-2 rounded-md">${esc(s.category || 'ทั่วไป')}</span></div><h4 class="font-bold text-slate-800 mb-3 text-base line-clamp-2">${esc(s.name || 'ไม่มีชื่อ')}</h4><div class="mt-auto grid grid-cols-2 gap-2.5 text-xs">${priceSection}</div>${actionBtn}${editRow}</div>`;
         }).join('');
     }
 
+    // ================= ระบบอัปโหลดและจัดการหลายรูป (3-5 รูป/องค์) =================
     async function uploadImage(file) {
         if (!file.type || !file.type.startsWith('image/')) throw new Error('กรุณาเลือกไฟล์รูปภาพเท่านั้น');
         try {
@@ -898,23 +1240,109 @@
                 imageCompression(file, { maxSizeMB: 0.8, maxWidthOrHeight: 1200, useWebWorker: false, fileType: 'image/jpeg' }),
                 imageCompression(file, { maxSizeMB: 0.08, maxWidthOrHeight: 400, useWebWorker: false, fileType: 'image/jpeg' })
             ]);
-            const imagePath = `amulets/${ts}_full.jpg`, thumbPath = `amulets/${ts}_thumb.jpg`;
-            const fullRef = storage.ref(imagePath), thumbRef = storage.ref(thumbPath);
+            const path = `amulets/${ts}_full.jpg`, thumbPath = `amulets/${ts}_thumb.jpg`;
+            const fullRef = storage.ref(path), thumbRef = storage.ref(thumbPath);
             await Promise.all([fullRef.put(fullFile, meta), thumbRef.put(thumbFile, meta)]);
-            const [imageUrl, thumbUrl] = await Promise.all([fullRef.getDownloadURL(), thumbRef.getDownloadURL()]);
-            return { imageUrl, thumbUrl, imagePath, thumbPath };
+            const [url, thumbUrl] = await Promise.all([fullRef.getDownloadURL(), thumbRef.getDownloadURL()]);
+            return { url, thumbUrl, path, thumbPath };
         } catch (error) { throw new Error('อัปโหลดรูปไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'); }
+    }
+
+    async function deleteImageObjects(imgList) {
+        if (!Array.isArray(imgList) || !imgList.length) return;
+        const refs = [];
+        imgList.forEach(img => {
+            try {
+                if (img.path) refs.push(storage.ref(img.path));
+                else if (img.url && img.url.includes('firebasestorage')) refs.push(storage.refFromURL(img.url));
+                if (img.thumbPath) refs.push(storage.ref(img.thumbPath));
+            } catch (_) {}
+        });
+        await Promise.all(refs.map(r => r.delete().catch(() => {})));
     }
 
     async function deleteStockImages(stock) {
         if (!stock) return;
-        const refs = [];
-        try {
-            if (stock.imagePath) refs.push(storage.ref(stock.imagePath));
-            else if (stock.imageUrl && stock.imageUrl.includes('firebasestorage')) refs.push(storage.refFromURL(stock.imageUrl));
-            if (stock.thumbPath) refs.push(storage.ref(stock.thumbPath));
-        } catch (_) {}
-        await Promise.all(refs.map(r => r.delete().catch(() => {})));
+        const imgs = getStockImages(stock);
+        await deleteImageObjects(imgs);
+    }
+
+    function handleAddImageSelect(e) {
+        const files = Array.from(e.target.files || []);
+        files.forEach(f => {
+            if (pendingAddFiles.length < MAX_IMAGES_PER_AMULET && f.type.startsWith('image/')) {
+                pendingAddFiles.push(f);
+            }
+        });
+        e.target.value = '';
+        renderAddImagePreviews();
+    }
+
+    function removePendingAddFile(idx) {
+        pendingAddFiles.splice(idx, 1);
+        renderAddImagePreviews();
+    }
+
+    function renderAddImagePreviews() {
+        const grid = $('addImgPreviewGrid');
+        $('addImgCountBadge').innerText = `${pendingAddFiles.length} / ${MAX_IMAGES_PER_AMULET} รูป`;
+        if (!pendingAddFiles.length) { grid.classList.add('hidden'); grid.innerHTML = ''; return; }
+        grid.classList.remove('hidden');
+        grid.innerHTML = pendingAddFiles.map((file, idx) => {
+            const url = URL.createObjectURL(file);
+            return `<div class="relative aspect-square rounded-xl overflow-hidden border ${idx === 0 ? 'border-amber-500 ring-2 ring-amber-300' : 'border-slate-200'}">
+                <img src="${url}" class="w-full h-full object-cover">
+                ${idx === 0 ? '<span class="absolute bottom-0 left-0 right-0 bg-amber-500/90 text-white text-[8px] font-bold text-center">ปก</span>' : ''}
+                <button type="button" onclick="removePendingAddFile(${idx})" class="absolute top-0.5 right-0.5 bg-rose-600 text-white w-4 h-4 rounded-full flex items-center justify-center text-[10px] shadow"><i class="ph-bold ph-x"></i></button>
+            </div>`;
+        }).join('');
+    }
+
+    function handleEditImageSelect(e) {
+        const files = Array.from(e.target.files || []);
+        const currentTotal = () => editExistingImages.length + pendingEditFiles.length;
+        files.forEach(f => {
+            if (currentTotal() < MAX_IMAGES_PER_AMULET && f.type.startsWith('image/')) {
+                pendingEditFiles.push(f);
+            }
+        });
+        e.target.value = '';
+        renderEditImagePreviews();
+    }
+
+    function removeExistingEditImg(idx) {
+        const removed = editExistingImages.splice(idx, 1);
+        if (removed.length) editRemovedImages.push(removed[0]);
+        renderEditImagePreviews();
+    }
+
+    function removePendingEditFile(idx) {
+        pendingEditFiles.splice(idx, 1);
+        renderEditImagePreviews();
+    }
+
+    function renderEditImagePreviews() {
+        const grid = $('editImgPreviewGrid');
+        const total = editExistingImages.length + pendingEditFiles.length;
+        $('editImgCountBadge').innerText = `${total} / ${MAX_IMAGES_PER_AMULET} รูป`;
+        if (!total) { grid.classList.add('hidden'); grid.innerHTML = ''; return; }
+        grid.classList.remove('hidden');
+        const existingHtml = editExistingImages.map((img, idx) => `
+            <div class="relative aspect-square rounded-xl overflow-hidden border ${idx === 0 ? 'border-amber-500 ring-2 ring-amber-300' : 'border-slate-200'}">
+                <img src="${esc(img.thumbUrl || img.url)}" class="w-full h-full object-cover">
+                ${idx === 0 ? '<span class="absolute bottom-0 left-0 right-0 bg-amber-500/90 text-white text-[8px] font-bold text-center">ปก</span>' : ''}
+                <button type="button" onclick="removeExistingEditImg(${idx})" class="absolute top-0.5 right-0.5 bg-rose-600 text-white w-4 h-4 rounded-full flex items-center justify-center text-[10px] shadow"><i class="ph-bold ph-x"></i></button>
+            </div>`).join('');
+        const pendingHtml = pendingEditFiles.map((file, idx) => {
+            const url = URL.createObjectURL(file);
+            const isCover = editExistingImages.length === 0 && idx === 0;
+            return `<div class="relative aspect-square rounded-xl overflow-hidden border border-emerald-400">
+                <img src="${url}" class="w-full h-full object-cover">
+                <span class="absolute bottom-0 left-0 right-0 bg-emerald-600/90 text-white text-[8px] font-bold text-center">${isCover ? 'ปกใหม่' : 'ใหม่'}</span>
+                <button type="button" onclick="removePendingEditFile(${idx})" class="absolute top-0.5 right-0.5 bg-rose-600 text-white w-4 h-4 rounded-full flex items-center justify-center text-[10px] shadow"><i class="ph-bold ph-x"></i></button>
+            </div>`;
+        }).join('');
+        grid.innerHTML = existingHtml + pendingHtml;
     }
 
     async function deleteStock(id) {
@@ -924,28 +1352,42 @@
         catch (err) { showCustomAlert('ข้อผิดพลาด', err.message, 'error'); }
     }
 
-    function openAddStockModal() { $('addStockModal').classList.remove('hidden'); }
-    function closeAddStockModal() { $('addStockModal').classList.add('hidden'); $('stockForm').reset(); }
+    function openAddStockModal() {
+        $('stockForm').reset();
+        pendingAddFiles = [];
+        renderAddImagePreviews();
+        fillAutoStockCode();
+        $('addStockModal').classList.remove('hidden');
+    }
+    function closeAddStockModal() { $('addStockModal').classList.add('hidden'); $('stockForm').reset(); pendingAddFiles = []; renderAddImagePreviews(); }
 
     async function handleManualStockSubmit(e) {
         e.preventDefault();
-        const btn = $('btnSubmitStock'); btn.disabled = true; btn.innerText = 'กำลังอัปโหลด...';
-        let imgData = null;
+        const btn = $('btnSubmitStock'); btn.disabled = true; btn.innerText = 'กำลังอัปโหลดรูปภาพ...';
+        let uploadedImages = [];
         try {
             const code = $('stockCode').value.trim().toUpperCase(), name = $('stockName').value.trim(), category = $('stockCategory').value.trim();
             if (!code || !name || !category) throw new Error('กรุณากรอกข้อมูลให้ครบ');
             if (allStock.some(s => String(s.code || '').toUpperCase() === code)) throw new Error(`รหัส ${code} มีอยู่ในตู้แล้ว`);
             const cost = checkMoney(Number($('stockCost').value), 'ราคาทุน'), price = checkMoney(Number($('stockPrice').value), 'ราคาเปิดเช่า');
-            const fileInput = $('stockImage'); if (fileInput.files.length > 0) imgData = await uploadImage(fileInput.files[0]);
+
+            if (pendingAddFiles.length > 0) {
+                uploadedImages = await Promise.all(pendingAddFiles.map(f => uploadImage(f)));
+            }
+            const cover = uploadedImages[0] || { url: '', thumbUrl: '', path: '', thumbPath: '' };
 
             await getColRef('amulet_stock').add({
                 code, name, category, cost, price, status: 'AVAILABLE',
-                imageUrl: '', thumbUrl: '', imagePath: '', thumbPath: '', ...(imgData || {}),
+                imageUrl: cover.url, thumbUrl: cover.thumbUrl, imagePath: cover.path, thumbPath: cover.thumbPath,
+                images: uploadedImages,
                 customerName: $('stockCustomerName').value.trim(), customerPhone: $('stockCustomerPhone').value.trim(),
                 date: selectedDate, timestamp: serverTs(), tradingHistory: []
             });
             closeAddStockModal(); showCustomAlert('สำเร็จ', 'เพิ่มพระเข้าตู้เรียบร้อย', 'success');
-        } catch (err) { if (imgData) await deleteStockImages(imgData); showCustomAlert('ข้อผิดพลาด', err.message, 'error'); }
+        } catch (err) {
+            if (uploadedImages.length) await deleteImageObjects(uploadedImages);
+            showCustomAlert('ข้อผิดพลาด', err.message, 'error');
+        }
         finally { btn.disabled = false; btn.innerText = 'บันทึกเข้าตู้พระ'; }
     }
 
@@ -955,32 +1397,51 @@
         $('editStockId').value = id; $('editStockCode').value = s.code || ''; $('editStockName').value = s.name || '';
         $('editStockCategory').value = s.category || ''; $('editStockCost').value = Number(s.cost || 0); $('editStockPrice').value = Number(s.price || 0);
         $('editStockRemark').value = s.remark || ''; $('editCustomerName').value = s.customerName || ''; $('editCustomerPhone').value = s.customerPhone || '';
+        editExistingImages = getStockImages(s).map(x => ({ ...x }));
+        editRemovedImages = [];
+        pendingEditFiles = [];
+        renderEditImagePreviews();
         $('editStockModal').classList.remove('hidden');
     }
-    function closeEditStockModal() { $('editStockModal').classList.add('hidden'); }
+    function closeEditStockModal() { $('editStockModal').classList.add('hidden'); pendingEditFiles = []; editRemovedImages = []; }
 
     async function handleEditStockSubmit(e) {
         e.preventDefault();
         const btn = $('btnSubmitEditStock'); btn.disabled = true; btn.innerText = 'กำลังบันทึก...';
-        let newImgData = null;
+        let newlyUploaded = [];
         try {
             const id = $('editStockId').value, oldStock = allStock.find(x => x.id === id);
             const oldPrice = Number(oldStock.price || 0), oldCost = Number(oldStock.cost || 0);
             const newPrice = checkMoney(Number($('editStockPrice').value), 'ราคาเปิดเช่า'), newCost = checkMoney(Number($('editStockCost').value), 'ราคาทุน');
-            const fileInput = $('editStockImage'); if (fileInput.files.length > 0) newImgData = await uploadImage(fileInput.files[0]);
 
-            const updateData = { name: $('editStockName').value.trim(), category: $('editStockCategory').value.trim(), price: newPrice, cost: newCost, customerName: $('editCustomerName').value.trim(), customerPhone: $('editCustomerPhone').value.trim(), remark: $('editStockRemark').value };
-            if (newImgData) Object.assign(updateData, newImgData);
+            if (pendingEditFiles.length > 0) {
+                newlyUploaded = await Promise.all(pendingEditFiles.map(f => uploadImage(f)));
+            }
+            const finalImages = [...editExistingImages, ...newlyUploaded];
+            const cover = finalImages[0] || { url: '', thumbUrl: '', path: '', thumbPath: '' };
+
+            const updateData = {
+                name: $('editStockName').value.trim(), category: $('editStockCategory').value.trim(),
+                price: newPrice, cost: newCost,
+                customerName: $('editCustomerName').value.trim(), customerPhone: $('editCustomerPhone').value.trim(),
+                remark: $('editStockRemark').value,
+                images: finalImages,
+                imageUrl: cover.url, thumbUrl: cover.thumbUrl, imagePath: cover.path, thumbPath: cover.thumbPath
+            };
             if (oldPrice !== newPrice || oldCost !== newCost) {
                 updateData.priceHistory = firebase.firestore.FieldValue.arrayUnion({ date: selectedDate, time: nowTime(), oldCost, newCost, oldPrice, newPrice });
             }
             await getColRef('amulet_stock').doc(id).update(updateData);
-            if (newImgData) await deleteStockImages(oldStock);
+            if (editRemovedImages.length) await deleteImageObjects(editRemovedImages);
             closeEditStockModal(); showCustomAlert('สำเร็จ', 'อัปเดตข้อมูลพระเครื่องเรียบร้อย', 'success');
-        } catch (err) { if (newImgData) await deleteStockImages(newImgData); showCustomAlert('ข้อผิดพลาด', err.message, 'error'); }
+        } catch (err) {
+            if (newlyUploaded.length) await deleteImageObjects(newlyUploaded);
+            showCustomAlert('ข้อผิดพลาด', err.message, 'error');
+        }
         finally { btn.disabled = false; btn.innerText = 'บันทึกการแก้ไข'; }
     }
 
+    // ================= ปล่อยเช่า / รับเช่าคืน / ค่างวด =================
     function updateSellWarning() {
         const agreed = Number($('sellAgreedPrice').value) || 0, paid = Number($('sellStockAmount').value) || 0;
         $('sellStatusWarning').classList.toggle('hidden', !(paid > 0 && paid < agreed));
@@ -1105,17 +1566,26 @@
         finally { btn.disabled = false; btn.innerText = 'ยืนยันรับค่างวด'; }
     }
 
-    function openImageViewer(id) {
+    // ================= แกลเลอรีดูภาพหลายมุม (Image Viewer) =================
+    function openImageViewer(id, startIdx = 0) {
         const s = allStock.find(x => x.id === id); if (!s) return;
-        $('viewerImageSrc').src = s.imageUrl || 'https://placehold.co/400x400/eeeeee/999999?text=No+Image';
+        currentViewerStockId = id;
+        currentViewerImages = getStockImages(s);
+        currentViewerIdx = Math.min(Math.max(0, startIdx), Math.max(0, currentViewerImages.length - 1));
+        renderViewerGallery();
+
         $('viewerCode').innerText = s.code || 'N/A'; $('viewerCategory').innerText = s.category || 'ทั่วไป';
         $('viewerName').innerText = s.name || 'ไม่ระบุชื่อ'; $('viewerPrice').innerText = fmt(s.price) + ' ฿'; $('viewerCost').innerText = fmt(s.cost) + ' ฿';
+
+        // ซ่อนราคาทุนในโหมดโชว์ลูกค้า
+        $('viewerCostBox').classList.toggle('hidden', hideCostMode);
+        $('viewerPriceBox').classList.toggle('col-span-2', hideCostMode);
 
         const hasRemark = s.remark && String(s.remark).trim() !== '';
         $('viewerRemarkContainer').classList.toggle('hidden', !hasRemark); $('viewerRemarkText').innerText = hasRemark ? s.remark : '';
 
         let historyHtml = '';
-        if (s.tradingHistory && s.tradingHistory.length) {
+        if (!hideCostMode && s.tradingHistory && s.tradingHistory.length) {
             historyHtml = s.tradingHistory.map(th => {
                 if (th.type === 'SELL') return `<div class="bg-slate-50 p-3 rounded-xl border relative shadow-sm"><div class="absolute left-0 top-0 bottom-0 w-1.5 bg-emerald-400 rounded-l-xl"></div><p class="text-[10px] text-slate-400 font-bold">${esc(th.date)}</p><p class="text-xs font-bold text-slate-700">ปล่อยให้: ${esc(th.customerName)}</p><p class="text-xs font-bold text-emerald-600 mt-1.5">จบที่: ${fmt(th.amount)} ฿</p></div>`;
                 if (th.type === 'BUY_BACK') return `<div class="bg-blue-50/50 p-3 rounded-xl border relative shadow-sm"><div class="absolute left-0 top-0 bottom-0 w-1.5 bg-blue-400 rounded-l-xl"></div><p class="text-[10px] text-slate-400 font-bold">${esc(th.date)}</p><p class="text-xs font-bold text-slate-700">รับคืนจาก: ${esc(th.customerName)}</p><p class="text-xs font-bold text-blue-600 mt-1.5">ทุนรับคืน: ${fmt(th.amount)} ฿</p></div>`;
@@ -1124,17 +1594,367 @@
         }
         $('viewerTradingHistoryContainer').classList.toggle('hidden', !historyHtml); $('viewerTradingHistoryList').innerHTML = historyHtml;
 
-        const reserved = s.status === 'RESERVED';
+        const reserved = !hideCostMode && s.status === 'RESERVED';
         $('viewerCurrentStatus').classList.toggle('hidden', !reserved);
         if (reserved) { $('viewerCurrentCustomer').innerText = s.customerName || '-'; $('viewerCurrentPhone').innerText = s.customerPhone || '-'; }
 
-        const hasPH = s.priceHistory && s.priceHistory.length;
+        const hasPH = !hideCostMode && s.priceHistory && s.priceHistory.length;
         $('viewerPriceHistoryContainer').classList.toggle('hidden', !hasPH);
         $('viewerPriceHistoryList').innerHTML = hasPH ? s.priceHistory.slice().reverse().map(h => `<div class="bg-white p-3 rounded-xl border text-[11px]"><span class="text-slate-400">${esc(h.date)}</span> ปรับเปิดเช่า: <b>${fmt(h.oldPrice)} -> ${fmt(h.newPrice)}</b></div>`).join('') : '';
         $('imageViewerModal').classList.remove('hidden');
     }
-    function closeImageViewer() { $('imageViewerModal').classList.add('hidden'); setTimeout(() => { $('viewerImageSrc').src = ''; }, 200); }
 
+    function renderViewerGallery() {
+        const total = currentViewerImages.length;
+        const imgUrl = total ? (currentViewerImages[currentViewerIdx].url || currentViewerImages[currentViewerIdx].thumbUrl) : 'https://placehold.co/400x400/eeeeee/999999?text=No+Image';
+        $('viewerImageSrc').src = imgUrl;
+
+        const hasMulti = total > 1;
+        $('viewerPrevBtn').classList.toggle('hidden', !hasMulti);
+        $('viewerNextBtn').classList.toggle('hidden', !hasMulti);
+        $('viewerCounterBadge').classList.toggle('hidden', !hasMulti);
+        $('viewerCounterBadge').innerText = `${currentViewerIdx + 1} / ${total}`;
+
+        const strip = $('viewerThumbStrip');
+        if (!hasMulti) { strip.classList.add('hidden'); strip.innerHTML = ''; return; }
+        strip.classList.remove('hidden');
+        strip.innerHTML = currentViewerImages.map((img, i) => `
+            <img src="${esc(img.thumbUrl || img.url)}" onclick="selectViewerImage(${i})" class="w-12 h-12 object-cover rounded-xl cursor-pointer border-2 transition-all shrink-0 ${i === currentViewerIdx ? 'border-yellow-400 scale-105 opacity-100' : 'border-transparent opacity-55 hover:opacity-90'}">
+        `).join('');
+    }
+
+    function stepViewerImage(delta) {
+        if (currentViewerImages.length <= 1) return;
+        currentViewerIdx = (currentViewerIdx + delta + currentViewerImages.length) % currentViewerImages.length;
+        renderViewerGallery();
+    }
+
+    function selectViewerImage(idx) {
+        currentViewerIdx = idx;
+        renderViewerGallery();
+    }
+
+    function closeImageViewer() { $('imageViewerModal').classList.add('hidden'); currentViewerStockId = null; setTimeout(() => { $('viewerImageSrc').src = ''; }, 200); }
+
+    // ================= การ์ดส่งลูกค้า (Share Card) =================
+    function openShareCardFromViewer() {
+        const id = currentViewerStockId;
+        const idx = currentViewerIdx;
+        closeImageViewer();
+        if (id) openShareCardModal(id, idx);
+    }
+
+    function openShareCardModal(id, imgIdx = 0) {
+        const s = allStock.find(x => x.id === id); if (!s) return;
+        currentShareStock = s;
+        const imgs = getStockImages(s);
+        currentShareImgIdx = Math.min(Math.max(0, imgIdx), Math.max(0, imgs.length - 1));
+
+        $('scCode').innerText = s.code || 'N/A';
+        $('scCategory').innerText = s.category || 'พระเครื่อง';
+        $('scName').innerText = s.name || 'ไม่ระบุชื่อ';
+        $('scPrice').innerText = `${fmt(s.price)} ฿`;
+        updateShareCardImage();
+
+        const picker = $('scThumbPicker');
+        if (imgs.length > 1) {
+            picker.classList.remove('hidden');
+            picker.innerHTML = imgs.map((img, i) => `
+                <img src="${esc(img.thumbUrl || img.url)}" onclick="pickShareCardImage(${i})" class="w-11 h-11 object-cover rounded-xl cursor-pointer border-2 transition-all ${i === currentShareImgIdx ? 'border-[#7a1019] ring-2 ring-amber-300' : 'border-slate-200 opacity-60'}">
+            `).join('');
+        } else {
+            picker.classList.add('hidden');
+            picker.innerHTML = '';
+        }
+
+        $('shareCardModal').classList.remove('hidden');
+    }
+
+    function pickShareCardImage(idx) {
+        currentShareImgIdx = idx;
+        updateShareCardImage();
+        openShareCardModal(currentShareStock.id, idx);
+    }
+
+    function updateShareCardImage() {
+        const imgs = getStockImages(currentShareStock);
+        const src = imgs.length ? (imgs[currentShareImgIdx].url || imgs[currentShareImgIdx].thumbUrl) : 'https://placehold.co/600x600/2a0404/fde047?text=Baramee+Somdej+Toh';
+        $('scImage').src = src;
+    }
+
+    function closeShareCardModal() { $('shareCardModal').classList.add('hidden'); }
+
+    async function copyShareCaption() {
+        if (!currentShareStock) return;
+        const s = currentShareStock;
+        const text = `🙏 ร้าน บารมีสมเด็จโต\n📌 รหัส: ${s.code || '-'}\n✨ ${s.name || '-'}\n📂 หมวดหมู่: ${s.category || 'ทั่วไป'}\n💰 เปิดเช่า: ${fmt(s.price)} บาท\n\nสนใจเช่าบูชา ทักแชทสอบถามเพิ่มเติมได้เลยครับ`;
+        try {
+            await navigator.clipboard.writeText(text);
+            showCustomAlert('คัดลอกแล้ว!', 'คัดลอกข้อความเรียบร้อย สามารถนำไปวางใน LINE หรือ Facebook ได้เลยครับ', 'success');
+        } catch (_) {
+            prompt('คัดลอกข้อความด้านล่างนี้ครับ:', text);
+        }
+    }
+
+    async function downloadShareCardPng() {
+        if (!currentShareStock) return;
+        const btn = $('btnDownloadCard');
+        const oldHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="ph-bold ph-circle-notch animate-spin text-base"></i> กำลังสร้างรูป...';
+        try {
+            const s = currentShareStock;
+            const imgs = getStockImages(s);
+            const imgUrl = imgs.length ? (imgs[currentShareImgIdx].url || imgs[currentShareImgIdx].thumbUrl) : '';
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 800;
+            canvas.height = 1040;
+            const ctx = canvas.getContext('2d');
+
+            // พื้นหลังกำมะหยี่แดง-ทอง
+            const grad = ctx.createLinearGradient(0, 0, 0, 1040);
+            grad.addColorStop(0, '#5c0a0a');
+            grad.addColorStop(0.5, '#7a1019');
+            grad.addColorStop(1, '#3a0606');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 800, 1040);
+
+            // กรอบทอง
+            ctx.strokeStyle = '#eab308';
+            ctx.lineWidth = 8;
+            ctx.strokeRect(20, 20, 760, 1000);
+
+            // หัวการ์ด
+            ctx.fillStyle = '#fde047';
+            ctx.font = 'bold 38px Pridi, Sarabun, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('ร้าน บารมีสมเด็จโต', 52, 92);
+
+            // รหัสพระ
+            ctx.textAlign = 'right';
+            ctx.font = 'bold 28px Sarabun, sans-serif';
+            ctx.fillText(`รหัส: ${s.code || '-'}`, 748, 90);
+
+            // พื้นที่รูปพระ
+            ctx.fillStyle = 'rgba(0,0,0,0.45)';
+            ctx.fillRect(52, 125, 696, 620);
+
+            if (imgUrl) {
+                const loadedImg = await new Promise((resolve, reject) => {
+                    const im = new Image();
+                    im.crossOrigin = 'anonymous';
+                    im.onload = () => resolve(im);
+                    im.onerror = () => reject(new Error('CORS_BLOCKED'));
+                    im.src = imgUrl + (imgUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
+                });
+                const scale = Math.min(680 / loadedImg.width, 604 / loadedImg.height);
+                const w = loadedImg.width * scale, h = loadedImg.height * scale;
+                ctx.drawImage(loadedImg, 52 + (696 - w) / 2, 125 + (620 - h) / 2, w, h);
+            }
+
+            // หมวดหมู่และชื่อพระ
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fef08a';
+            ctx.font = '600 24px Sarabun, sans-serif';
+            ctx.fillText(s.category || 'พระเครื่อง', 400, 790);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 34px Pridi, Sarabun, sans-serif';
+            const displayName = String(s.name || '').slice(0, 36);
+            ctx.fillText(displayName, 400, 842);
+
+            // ป้ายราคาทอง
+            ctx.fillStyle = '#eab308';
+            ctx.fillRect(210, 872, 380, 92);
+            ctx.fillStyle = '#1c1917';
+            ctx.font = 'bold 20px Sarabun, sans-serif';
+            ctx.fillText('ราคาเปิดเช่า', 400, 902);
+            ctx.font = 'bold 42px Pridi, Sarabun, sans-serif';
+            ctx.fillText(`${fmt(s.price)} ฿`, 400, 948);
+
+            ctx.fillStyle = 'rgba(254, 240, 138, 0.75)';
+            ctx.font = '500 20px Sarabun, sans-serif';
+            ctx.fillText('สนใจเช่าบูชา ทักแชทสอบถามเพิ่มเติมได้เลยครับ', 400, 998);
+
+            const dataUrl = canvas.toDataURL('image/png');
+            const link = document.createElement('a');
+            link.download = `Baramee_${s.code || 'amulet'}.png`;
+            link.href = dataUrl;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        } catch (err) {
+            showCustomAlert('คำแนะนำการบันทึกรูป', 'เนื่องจากเบราว์เซอร์ติดสิทธิ์ความปลอดภัยรูปภาพ (CORS) ของเซิร์ฟเวอร์\n\nคุณสามารถ "แคปหน้าจอการ์ดด้านบน" เพื่อส่งเข้า LINE / Facebook ได้ทันทีเลยครับ ภาพคมชัดและซ่อนราคาทุนให้เรียบร้อยแล้ว!', 'info');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+        }
+    }
+
+    // ================= หน้า Dashboard สรุปรายเดือน / รายปี =================
+    function initDashboardPickers() {
+        const now = new Date();
+        const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        if (!$('dashMonthPicker').value) $('dashMonthPicker').value = ym;
+
+        const yearSel = $('dashYearPicker');
+        if (!yearSel.options.length) {
+            const curY = now.getFullYear();
+            for (let y = curY + 1; y >= curY - 4; y--) {
+                const opt = document.createElement('option');
+                opt.value = String(y);
+                opt.text = `ปี พ.ศ. ${y + 543} (${y})`;
+                opt.className = 'text-slate-900';
+                if (y === curY) opt.selected = true;
+                yearSel.appendChild(opt);
+            }
+        }
+    }
+
+    function setDashboardMode(mode) {
+        dashMode = mode;
+        const isMonth = mode === 'MONTH';
+        $('dashBtnMonth').className = isMonth ? 'px-4 py-2 rounded-xl text-xs font-bold bg-[#eab308] text-slate-900 shadow transition-all' : 'px-4 py-2 rounded-xl text-xs font-bold text-white/75 hover:text-white transition-all';
+        $('dashBtnYear').className = !isMonth ? 'px-4 py-2 rounded-xl text-xs font-bold bg-[#eab308] text-slate-900 shadow transition-all' : 'px-4 py-2 rounded-xl text-xs font-bold text-white/75 hover:text-white transition-all';
+        $('dashMonthPickerWrap').classList.toggle('hidden', !isMonth);
+        $('dashYearPickerWrap').classList.toggle('hidden', isMonth);
+        renderDashboard();
+    }
+
+    function renderDashboard() {
+        initDashboardPickers();
+        const activeTx = allTransactions.filter(tx => !tx.voided);
+        let labels = [], incData = [], expData = [], profData = [];
+        let sumIncome = 0, sumExpense = 0, sumProfit = 0, sellCount = 0, buyCount = 0;
+
+        if (dashMode === 'MONTH') {
+            const ym = $('dashMonthPicker').value || localDateStr().slice(0, 7);
+            const [yStr, mStr] = ym.split('-');
+            const y = Number(yStr), m = Number(mStr);
+            const daysInMonth = new Date(y, m, 0).getDate();
+            const thaiMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+            $('dashPeriodLabel').innerText = `${thaiMonths[m - 1]} ${y + 543}`;
+            $('dashChartTitle').innerText = `กราฟรายวัน (${thaiMonths[m - 1]} ${y + 543})`;
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                labels.push(String(d));
+                incData.push(0); expData.push(0); profData.push(0);
+            }
+            activeTx.forEach(tx => {
+                if (!tx.date || !tx.date.startsWith(ym)) return;
+                const dayIdx = Number(tx.date.slice(8, 10)) - 1;
+                if (dayIdx < 0 || dayIdx >= daysInMonth) return;
+                const inc = isIncome(tx.category), amt = Number(tx.amount || 0), prof = txProfit(tx);
+                if (inc) { sumIncome += amt; incData[dayIdx] += amt; }
+                else { sumExpense += amt; expData[dayIdx] += amt; }
+                sumProfit += prof; profData[dayIdx] += prof;
+                if (tx.category === 'SELL') sellCount++;
+                if (tx.category === 'BUY') buyCount++;
+            });
+        } else {
+            const yStr = $('dashYearPicker').value || String(new Date().getFullYear());
+            const thaiMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+            $('dashPeriodLabel').innerText = `ปี ${Number(yStr) + 543}`;
+            $('dashChartTitle').innerText = `กราฟรายเดือน ปี ${Number(yStr) + 543}`;
+
+            labels = thaiMonths;
+            incData = new Array(12).fill(0);
+            expData = new Array(12).fill(0);
+            profData = new Array(12).fill(0);
+
+            activeTx.forEach(tx => {
+                if (!tx.date || !tx.date.startsWith(yStr + '-')) return;
+                const mIdx = Number(tx.date.slice(5, 7)) - 1;
+                if (mIdx < 0 || mIdx > 11) return;
+                const inc = isIncome(tx.category), amt = Number(tx.amount || 0), prof = txProfit(tx);
+                if (inc) { sumIncome += amt; incData[mIdx] += amt; }
+                else { sumExpense += amt; expData[mIdx] += amt; }
+                sumProfit += prof; profData[mIdx] += prof;
+                if (tx.category === 'SELL') sellCount++;
+                if (tx.category === 'BUY') buyCount++;
+            });
+        }
+
+        $('dashIncomeVal').innerText = hideCostMode ? '•••• ฿' : `${fmt(sumIncome)} ฿`;
+        $('dashExpenseVal').innerText = hideCostMode ? '•••• ฿' : `${fmt(sumExpense)} ฿`;
+        $('dashProfitVal').innerText = hideCostMode ? '•••• ฿' : `${sumProfit >= 0 ? '+' : ''}${fmt(sumProfit)} ฿`;
+        const netFlow = sumIncome - sumExpense;
+        $('dashNetCashflow').innerText = hideCostMode ? '•••• ฿' : `${netFlow >= 0 ? '+' : ''}${fmt(netFlow)} ฿`;
+        $('dashSellCount').innerText = `ปิดเช่า ${sellCount} รายการ`;
+        $('dashBuyCount').innerText = `เช่าเข้า ${buyCount} รายการ`;
+
+        // คำนวณมูลค่าสต็อกที่จมอยู่ปัจจุบัน
+        const unsold = allStock.filter(s => (s.status || 'AVAILABLE') !== 'SOLD');
+        const avail = unsold.filter(s => (s.status || 'AVAILABLE') === 'AVAILABLE');
+        const reserved = unsold.filter(s => s.status === 'RESERVED');
+
+        let stockCost = 0, stockPrice = 0, resRemain = 0;
+        const catMap = {};
+        unsold.forEach(s => {
+            const c = Number(s.cost || 0), p = Number(s.price || 0);
+            stockCost += c;
+            stockPrice += p;
+            const catName = s.category || 'ทั่วไป';
+            if (!catMap[catName]) catMap[catName] = { count: 0, price: 0 };
+            catMap[catName].count++;
+            catMap[catName].price += p;
+        });
+        reserved.forEach(s => {
+            resRemain += Math.max(0, Number(s.agreedPrice || s.price || 0) - Number(s.paidAmount || 0));
+        });
+
+        $('dashUnsoldBadge').innerText = `${unsold.length} องค์`;
+        $('dashStockCostVal').innerText = hideCostMode ? '•••• ฿' : `${fmt(stockCost)} ฿`;
+        $('dashStockPriceVal').innerText = `${fmt(stockPrice)} ฿`;
+        $('dashStockPotentialVal').innerText = hideCostMode ? '•••• ฿' : `+${fmt(stockPrice - stockCost)} ฿`;
+        $('dashAvailCount').innerText = `${avail.length} องค์`;
+        $('dashResRemain').innerText = `${fmt(resRemain)} ฿ (${reserved.length} องค์)`;
+
+        // แสดงสัดส่วนหมวดหมู่
+        const catEntries = Object.entries(catMap).sort((a, b) => b[1].price - a[1].price);
+        const catCont = $('dashCategoryList');
+        if (!catEntries.length) {
+            catCont.innerHTML = `<p class="text-center text-xs text-slate-400 py-3">ยังไม่มีพระคงเหลือในตู้</p>`;
+        } else {
+            catCont.innerHTML = catEntries.slice(0, 6).map(([cat, info]) => {
+                const pct = stockPrice > 0 ? Math.round((info.price / stockPrice) * 100) : 0;
+                return `<div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="font-bold text-slate-700">${esc(cat)} <span class="text-slate-400 font-normal">(${info.count} องค์)</span></span>
+                        <span class="font-bold text-amber-800">${fmt(info.price)} ฿ (${pct}%)</span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                        <div class="bg-gradient-to-r from-[#eab308] to-[#a16207] h-full rounded-full" style="width:${pct}%"></div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        // วาดกราฟ Chart.js
+        const canvas = $('dashChartCanvas');
+        if (dashChartInstance) { dashChartInstance.destroy(); dashChartInstance = null; }
+        const datasets = [
+            { label: 'รายรับ', data: hideCostMode ? incData.map(() => 0) : incData, backgroundColor: 'rgba(16, 185, 129, 0.8)', borderRadius: 6 },
+            { label: 'รายจ่าย', data: hideCostMode ? expData.map(() => 0) : expData, backgroundColor: 'rgba(244, 63, 94, 0.75)', borderRadius: 6 },
+            { label: 'กำไรสุทธิ', data: hideCostMode ? profData.map(() => 0) : profData, type: 'line', borderColor: '#d97706', backgroundColor: 'rgba(234, 179, 8, 0.15)', borderWidth: 2.5, tension: 0.35, fill: true, pointRadius: 3 }
+        ];
+        dashChartInstance = new Chart(canvas, {
+            type: 'bar',
+            data: { labels, datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom', labels: { font: { family: 'Sarabun', size: 11 }, boxWidth: 12 } } },
+                scales: {
+                    x: { grid: { display: false }, ticks: { font: { family: 'Sarabun', size: 10 } } },
+                    y: { beginAtZero: true, ticks: { font: { family: 'Sarabun', size: 10 }, callback: v => v >= 1000 ? (v / 1000) + 'k' : v } }
+                }
+            }
+        });
+    }
+
+    // ================= แจ้งเตือน & ทำเนียบพระ =================
     function showCustomAlert(title, msg, type) {
         $('infoTitle').innerText = title; $('infoDesc').innerText = msg;
         const b = $('infoIconBox');
